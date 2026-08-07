@@ -1,0 +1,322 @@
+# DesktopPet — Purple Octopus Desktop Companion
+
+A living, autonomous desktop pet for Windows built with **C# / .NET 8** and
+**Avalonia UI 11**. A small purple octopus roams your screen: it idles (in
+either of two resting poses, alternated at random), moves, and sleeps —
+all driven by a weighted, cooldown-gated autonomous behaviour engine rather
+than a single looping animation. It always notices you: get within
+`fleeDistance` and it takes off in the opposite direction, live-adjusting
+course if you keep moving; get closer still — within `hideDistance`,
+basically touching it — and it gives up running and hides, sinking into
+the water instead, occasionally swapping in a "still watching" peek pose
+the longer the cursor sits still on top of it. Back off, and it plays a
+brief emerging-from-the-water animation before resuming normal behaviour.
+It also reacts to clicks and dozes off after 5 minutes of mouse inactivity,
+waking the instant you move the mouse again.
+
+## Sprite credit
+
+The runtime atlas (`DesktopPet/Assets/Sprites/octopus_atlas.png`) is built
+entirely from **"Octopus Sprite Sheet.png"** (Elthen, itch.io), 7 rows of
+32×32 frames — every clip is sliced from that one file:
+
+| Clip | Source row | Used for |
+|---|---|---|
+| `Idle` | row 1 | Default resting pose |
+| `IdleAlt` | row 3 | Second resting pose, alternated at random with `Idle` for idle variety, and reused for the click reaction |
+| `Walk` | row 2 | Movement — mirrored horizontally by the renderer, so it plays the same going either direction |
+| `Emerge` | row 5 | One-shot "coming back up" animation, forced the instant the cursor backs out of `hideDistance` |
+| `Sleep` | row 5 (frames 3-4) | 2-frame breathing bob, sharing `Emerge`'s row — its two lowest, eyes-not-visible frames |
+| `HidePeek` | row 6 | Occasional "still there, watching" variant shown instead of the depth-indexed `Submerge` frame once the cursor has sat still for a while during a hide |
+| `Submerge` | row 7 | The hide/sinking sequence itself, indexed by live cursor distance |
+
+Row 4 of the sheet (a walk cycle with two hop/squash frames at the end)
+isn't used by anything — it didn't fit any of the current behaviours
+cleanly and was left out rather than forced into a role. `Mascota.png` in
+the repo root was the very first concept sheet this project started from;
+none of its pixels are used anywhere in the shipped app.
+
+## Requirements
+
+- Windows 10 or 11
+- Visual Studio 2022 (17.8+) with the **.NET desktop development** workload,
+  or the .NET 8 SDK + any editor
+- .NET 8 SDK (`dotnet --version` → 8.x). The repo also builds fine from a
+  9.x SDK targeting `net8.0-windows10.0.19041.0`.
+- The project targets `net8.0-windows10.0.19041.0` (a Windows-SDK-versioned
+  TFM, not the plain `net8.0-windows`) specifically so it can call the
+  `Windows.Media.Control` WinRT API for the now-playing bubble below. This
+  needs no extra install — the reference assemblies restore from NuGet like
+  any other package — and doesn't change what OS the built exe requires.
+
+## Build & Run
+
+**Visual Studio 2022**
+1. Open `DesktopPet.sln`.
+2. Set the startup project to `DesktopPet` (it's the only project).
+3. Press F5 (Debug) or Ctrl+F5 (Run without debugging).
+
+**CLI**
+```
+dotnet restore DesktopPet.sln
+dotnet build DesktopPet.sln -c Release
+dotnet run --project DesktopPet -c Release
+```
+
+No manual asset setup is required — the sprite atlas and every `Config/*.json`
+file are copied to the output directory automatically on build.
+
+To quit, **right-click the pet** and choose **Exit**.
+
+## What it does
+
+- Transparent, borderless, always-on-top, per-pixel-alpha window with no
+  taskbar entry. The window is small (`windowSize` in `settings.json`) and
+  continuously repositions itself to follow the pet, rather than covering
+  the whole screen. It re-asserts topmost ordering every tick (some
+  full-screen apps or other always-on-top utilities can otherwise knock it
+  out of the topmost band), and the only way to close it is the right-click
+  **Exit** menu — Alt+F4, a stray WM_CLOSE, or Explorer restarting can't.
+- **Per-pixel click-through**: the window only intercepts the mouse over an
+  actually-opaque pixel of the current sprite frame (not just its bounding
+  box), so you can click things immediately next to the pet without the
+  window swallowing the click. Everywhere else, clicks fall through via a
+  runtime `WS_EX_TRANSPARENT` toggle.
+- A finite state machine with 8 states (Idle, IdleAlt, Walking, Cornered,
+  Jumping, Diving, Emerging, Sleeping), priority-ranked so, e.g., a
+  click-triggered IdleAlt reaction breaks through Idle but never cuts off an
+  in-progress Walk, and Sleeping (highest priority) always wins.
+- An autonomous behaviour engine that rolls a weighted table
+  (`Config/behaviour.json`) every time the current action naturally
+  finishes, with per-behaviour cooldowns so nothing repeats back-to-back —
+  this only runs while the cursor is outside `fleeDistance`; proximity always
+  takes priority over it. `Idle` and `IdleAlt` are two separate weighted
+  entries so resting varies between the two poses instead of holding one.
+- **Two-tier proximity reaction, deliberately tight-range** (not "anywhere on
+  screen" — only once the cursor is genuinely nearby):
+  - Inside **`fleeDistance`** (default 90px): the pet is forced into Walking,
+    heading away from the cursor. Its facing is re-aimed from the cursor's
+    live position every single tick, so it keeps fleeing FROM you even as
+    you change direction mid-chase, rather than committing to wherever you
+    were when it first noticed you. The instant the cursor backs back out of
+    range, control is force-handed to whatever the behaviour table picks
+    next — fleeing is entered with an unbounded duration so it never times
+    out mid-chase, so handing back has to bypass the normal priority gate too,
+    or a lower-priority pick (Idle/IdleAlt) would be silently blocked forever.
+  - Inside **`hideDistance`** (default 25px, always smaller than
+    `fleeDistance`) — the cursor is basically on top of it — the pet gives up
+    fleeing, freezes in place, and `PetCanvas` hard-switches the drawn sprite
+    to the `Submerge` clip: never blended with the normal sprite (that read
+    as "two frames at once"/just fading), always one or the other. Within
+    that small zone it still sinks progressively deeper as the cursor gets
+    closer. If the cursor then sits still for a couple of seconds while still
+    hiding, the drawn sprite occasionally swaps to `HidePeek` instead — still
+    a hard either/or, never blended, just an ambient variation so a long hide
+    doesn't hold one frame the whole time. The instant the cursor leaves
+    `hideDistance`, the pet plays `Emerge` once (a real, one-shot FSM state)
+    before resuming normal behaviour. Fully hidden isn't clickable — there's
+    nothing left to click.
+- **Cornered against a screen edge, fleeing has an escape valve.** If
+  fleeing would run the pet straight into a wall it's already touching, it
+  stops instead, faces the cursor, and waits (`Cornered`) rather than
+  vibrating uselessly against the edge. From there:
+  - If the cursor backs out of `fleeDistance`, it's handed back to normal
+    behaviour, same as any other flee-ending.
+  - If the cursor instead closes in to `hideDistance` — there's nowhere
+    left to retreat — it commits to one of two escape maneuvers, chosen at
+    random: `Jumping` (a real jump-physics arc, using the gravity/jump
+    system, past the cursor and back into open space) or `Diving` (a
+    horizontal dash past the cursor while hard-switched to the submerged
+    sprite, exactly like the passive hide, not clickable either) followed
+    by an `Emerging` playthrough once it's past. Either way it lands facing
+    away from the wall, free to resume normal behaviour.
+- **Sleeps when you step away**: after `inactivitySleepSeconds` (default
+  300 = 5 minutes) of the real mouse cursor not moving at all, the pet
+  force-transitions to Sleeping — bypassing the normal priority gate,
+  since "you're away" should always win — and wakes up, just as forcibly,
+  the instant the cursor moves again.
+- Lightweight physics: walking acceleration/deceleration and screen-edge
+  bounce, resolved per-monitor (via Avalonia's `Screens` API), so the pet
+  stays within whichever monitor it's currently on. The gravity/jump system
+  in `Core/Physics` powers the `Jumping` escape above; it sat fully wired
+  up but unused by any state for most of this project's history.
+- Procedural "still alive" motion — a subtle breathing scale pulse and body
+  sway — layered on top of the discrete sprite animations during Idle and
+  IdleAlt, so a held frame never reads as a static image.
+- Pixel-art-correct rendering: the canvas forces nearest-neighbor bitmap
+  scaling, so the sprite's magnified pixels stay crisp instead of blurring.
+- **"Now playing" bubble**: whenever the OS reports a new track on the
+  system media session (Spotify, a browser tab, Windows Media Player —
+  anything wired into the standard `Windows.Media.Control` transport
+  controls, the same source the volume flyout's media controls use), a
+  pixel-art speech bubble grows up out of the pet's head showing the album
+  art, track title, artist and album, holds for `musicBubble.holdSeconds`
+  (default 10s), then shrinks back down into the pet. It's a second,
+  independent always-on-top window — not part of the pet's own small
+  follower window. Only the bubble's own frame
+  (`Assets/Sprites/music_bubble.png`) is pixel art with nearest-neighbor
+  scaling; the album art (`musicBubble.artSize`, default 80px) is drawn at
+  the source thumbnail's own resolution with smooth scaling instead of
+  being pixelated, since degrading a photo doesn't read as "pixel art,"
+  just lower quality. The window's width is fixed (`musicBubble.width`) but
+  its **height grows to fit the actual text** — title, artist and album
+  each wrap onto as many lines as they need instead of ever being
+  ellipsis-trimmed, so all three are always fully readable regardless of
+  how long they are; a short track just gets a shorter bubble instead of
+  wasted blank space. Detection is event-driven
+  (`CurrentSessionChanged`/`MediaPropertiesChanged`), not polled, and only
+  fires once per genuinely new title+artist — pause, resume, and seeking
+  don't retrigger it (though see below for the one deliberate exception).
+  If no app currently exposes a media session, the bubble simply never
+  appears; nothing else about the pet depends on it. Set
+  `musicBubble.enabled` to `false` in `settings.json` to turn it off
+  entirely.
+- **The pet holds still while the bubble is up.** The instant it starts
+  emerging, `IBehaviourEngine.PauseForBubble` freezes the pet in its
+  resting pose facing whichever way it already happened to be facing —
+  Idle, forced with an unbounded duration the same way Sleeping is, so the
+  weighted table can't quietly reclaim it mid-bubble. The instant the
+  bubble finishes retracting, `ResumeFromBubble` picks back up: if it was
+  walking, it keeps walking the same direction; otherwise it just goes
+  back to being autonomously idle. This only ever engages from the
+  ordinary Idle/IdleAlt/Walking states — a bubble popping up never
+  interrupts sleep, an escape maneuver, or an active flee/hide reaction,
+  and if one of those takes over while the bubble happened to be up,
+  `ResumeFromBubble` notices control has already moved on and leaves it
+  alone rather than yanking it back.
+- **Guards against showing the wrong artwork.** Two real failure modes,
+  both most visible with browser tabs: (1) a page sometimes registers its
+  media session (title, artist) before its own script has populated the
+  artwork, so the very first properties-changed event has no thumbnail yet
+  — the watcher tracks whether the *currently shown* track already got a
+  real thumbnail, and if a later event for the same title+artist arrives
+  with one where it previously had none, it updates the bubble instead of
+  silently discarding it (title+artist alone no longer fully dedupes).
+  (2) when a page hasn't set proper Media Session artwork at all, Windows
+  can hand back the browser's own generic app icon as a fallback
+  "thumbnail" instead of leaving it empty — since real cover art from every
+  streaming source is always well over favicon-sized,
+  `SystemMediaWatcher` rejects any decoded thumbnail smaller than
+  `MinRealArtworkPixels` (100px) in either dimension and shows no art
+  rather than a wrong logo. Both paths log at Debug level
+  (`Media properties changed`, `Accepted/Rejected media thumbnail`) so a
+  recurrence is easy to diagnose from `Logs/` with `debugMode` on.
+
+## Project layout
+
+```
+DesktopPet/
+  Core/
+    Animation/      Sprite atlas loading/slicing, clip playback, cross-fade blending, procedural breathing/sway
+    Behaviour/       Weighted decision table + cooldown tracking (the autonomous AI)
+    Physics/         Gravity, jump impulse, walking acceleration, ground/wall collision (jump currently unused)
+    StateMachine/    The FSM contract + PetContext, and States/ for each of the 5 concrete states
+    Input/           Global (system-wide) mouse cursor tracking
+    Particles/       Sparkle/glow particle pool (currently unused — no state emits particles right now)
+    Audio/           IAudioService seam (no sounds shipped yet)
+    Media/           System media session watching (Windows.Media.Control) and track info
+    Configuration/   POCOs + loader for the three JSON config documents
+    Rendering/       Shared layout constants
+  Services/          PetEngineService (the per-tick orchestrator), screen-bounds resolution, Win32 click-through interop
+  UI/                MainWindow + PetCanvas (the pet's own window/drawing), MusicBubbleWindow + MusicBubbleCanvas (the now-playing bubble's window/drawing)
+  Config/            animations.json, behaviour.json, settings.json — every tunable lives here, not in code
+  Assets/Sprites/    The processed, transparent runtime atlas, plus the pixel-art music bubble frame
+```
+
+## Configuration
+
+Every tunable value is data, not code:
+
+- **`Config/settings.json`** — movement speed/acceleration, sprite scale,
+  window size, `groundOffset` (fine-tune vertical distance from the
+  taskbar), target frame rate, `fleeDistance`/`hideDistance` (the two
+  proximity-reaction radii — keep `hideDistance` smaller than
+  `fleeDistance`), `proximityAnchorLift` (how far above the feet those two
+  radii are measured from, so brushing near the body counts, not just the
+  very bottom/tentacles), `inactivitySleepSeconds`, breathing/sway amplitude,
+  `debugMode`, and a `musicBubble` block (`enabled`, `emergeSeconds`,
+  `holdSeconds`, `retractSeconds`, `anchorHeightAboveGround`, `artSize`,
+  `width`) for the now-playing bubble.
+- **`Config/behaviour.json`** — the weighted probability table. Each entry
+  has a `weight`, a `cooldownSeconds` (so it can't be picked again too
+  soon), and a `minDurationSeconds`/`maxDurationSeconds` range. Add a new
+  row here — no code changes needed — as long as the `name` also has a
+  mapping in `BehaviourEngine.NameToState`. Sleeping is deliberately absent
+  from this table — it's only ever entered via the inactivity timer, never
+  picked at random.
+- **`Config/animations.json`** — the sprite atlas grid (frame size,
+  columns/rows) and every animation clip: which row/column range it
+  occupies, its FPS, whether it loops, and its priority. Every clip also has
+  a `bottomPadding`: the transparent margin (in source pixels) between the
+  character's actual feet and its frame's bottom edge — without it, the
+  character would appear to float above the ground/shadow by however much
+  empty space the sheet happens to leave below it. A clip can additionally
+  override `frameWidth`/`frameHeight`/`offsetY`/`renderScale` if it ever
+  needs to pull from a differently-sized sheet again in the future; nothing
+  currently uses that, since the whole atlas is one uniform 32×32 grid now.
+
+Set `"debugMode": true` in `settings.json` to show an on-screen overlay
+with the current state, active clip, position and particle count, and to
+raise the log verbosity to Debug. Logs are written to `Logs/` next to the
+executable (Serilog, rolling daily, 7-day retention).
+
+## Notable design decisions
+
+- **Two systems gate animation switching.** The state machine gates which
+  *state* may interrupt another, by priority. Once a transition is
+  approved, the state's `Enter()` calls `IAnimationController.PlayAuthoritative`,
+  which always takes effect immediately — it does not re-apply a second,
+  independent priority check. (`IAnimationController.Play` still exists
+  with priority/queueing behaviour for ad-hoc/cosmetic requests; it's just
+  not what the FSM uses to drive its own state clips, since a looping clip
+  would otherwise never "finish" and release a queued lower-priority
+  request.)
+- **Ground/walls are resolved per-monitor**, not per-virtual-desktop: the
+  pet bounces within whichever single monitor currently contains it. It
+  does not currently walk across a monitor boundary mid-stride.
+- **Walking is direction-agnostic art.** There's a single `Walk` clip;
+  `PetCanvas` mirrors it horizontally based on facing direction, so a
+  screen-edge bounce turns the pet around without swapping clips.
+- **Two ways to force a transition.** `PetStateMachine.RequestTransition`
+  respects the priority gate (a lower-priority state can't interrupt a
+  higher one that hasn't finished). `ForceTransition` bypasses it entirely,
+  for every edge that must always win regardless of whatever state is
+  active: sleeping on inactivity, waking on mouse movement, fleeing the
+  instant the cursor enters `fleeDistance`, cornering against a screen
+  edge, jumping/diving out of a corner, playing `Emerging` the instant the
+  cursor backs out of `hideDistance` (or once a dive lands), and handing
+  control back to the behaviour table once any reaction ends — that last
+  one has to be forced too, since the fleeing `Walking` state is itself
+  entered with an unbounded duration and never satisfies
+  `RequestTransition`'s "current state finished" check on its own.
+- **`SpriteAtlas` keeps a decoded pixel buffer** (via `Bitmap.CopyPixels`)
+  purely so `PetCanvas.HitTestSprite` can check real alpha at the exact
+  source pixel under the cursor — accounting for the facing-direction
+  mirror — instead of testing against the sprite's whole (partially
+  transparent) frame rectangle.
+- **Hiding deliberately isn't a state either.** Fleeing is a real FSM state
+  (Walking) because it's still "the pet, moving" — the normal animation
+  system already handles that fine. Hiding is different: it needs to hard-
+  replace the sprite with something from a completely different clip with no
+  crossfade, which doesn't fit the state machine's normal "priority decides
+  who's playing" model cleanly. So `PetCanvas` checks live cursor distance
+  every frame and either draws the state-driven sprite or the `Submerge`
+  frame — never both, never blended — independent of what the FSM thinks is
+  currently active. Two earlier iterations got this wrong: one forced a
+  discrete Sitting transition for "hiding", which fought the priority gate
+  (Sitting couldn't preempt an in-progress Walk) and couldn't react
+  mid-reaction if the cursor kept moving; another cross-faded the submerge
+  frame's opacity in proportion to distance, which just looked like the pet
+  fading out rather than a clear pose change.
+- **A prior iteration** had 10 states (Idle, Walking, Sleeping, Thinking,
+  Jumping, Excited, Surprised, LookingAround, MagicIdle, Sitting) built
+  around `Mascota.png`, a different, custom concept sheet with dedicated art
+  for each. That sheet was retired in favor of the Elthen sprite, which only
+  covered 4 of those poses well; 6 states, their clips, and their behaviour
+  entries were removed rather than faked with mismatched art. Sleeping was
+  added back for the inactivity feature — briefly by pulling its one clip
+  back in from `Mascota.png` since nothing else covered it, then replaced
+  again with a substitute built from unused Elthen frames once it became
+  clear `Mascota.png` shouldn't be used at all. The physics (jump/gravity)
+  and particle systems were left in place, unused, since they're generic
+  infrastructure a future state could pick back up.

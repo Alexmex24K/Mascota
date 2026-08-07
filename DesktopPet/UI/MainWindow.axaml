@@ -1,0 +1,27 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="DesktopPet.UI.MainWindow"
+        Title="DesktopPet"
+        SystemDecorations="None"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        CanResize="False"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="Manual"
+        SizeToContent="Manual">
+    <Panel>
+        <Panel Name="PetHost" />
+        <TextBlock Name="DebugText"
+                   IsVisible="False"
+                   Foreground="White"
+                   FontSize="11"
+                   Padding="4"
+                   HorizontalAlignment="Left"
+                   VerticalAlignment="Top">
+            <TextBlock.Background>
+                <SolidColorBrush Color="Black" Opacity="0.45" />
+            </TextBlock.Background>
+        </TextBlock>
+    </Panel>
+</Window>

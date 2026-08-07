@@ -1,0 +1,8 @@
+{
+  "decisionIntervalSeconds": 3.0,
+  "behaviours": [
+    { "name": "Idle",    "weight": 30, "cooldownSeconds": 0, "minDurationSeconds": 3, "maxDurationSeconds": 8 },
+    { "name": "IdleAlt", "weight": 25, "cooldownSeconds": 0, "minDurationSeconds": 3, "maxDurationSeconds": 8 },
+    { "name": "Walk",    "weight": 30, "cooldownSeconds": 2, "minDurationSeconds": 2, "maxDurationSeconds": 6 }
+  ]
+}

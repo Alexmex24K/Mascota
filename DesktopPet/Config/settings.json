@@ -1,0 +1,46 @@
+{
+  "spriteScale": 2.0,
+  "windowSize": 130,
+  "targetFrameRate": 30,
+  "debugMode": false,
+
+  "walkSpeed": 60,
+  "runSpeed": 130,
+  "acceleration": 320,
+  "deceleration": 420,
+
+  "gravity": 1800,
+  "jumpVelocity": 650,
+  "bounceRestitution": 0,
+  "groundOffset": 0,
+
+  "fleeDistance": 90,
+  "hideDistance": 25,
+  "proximityAnchorLift": 6,
+  "inactivitySleepSeconds": 300,
+
+  "particles": {
+    "magicFrequencySeconds": 25,
+    "sparkleLifetimeSeconds": 1.2,
+    "maxParticles": 60,
+    "ambientGlowChance": 0.05
+  },
+
+  "breathing": {
+    "breathPeriodSeconds": 2.6,
+    "breathScaleAmplitude": 0.02,
+    "swayAmplitudeDegrees": 1.5,
+    "blinkMinIntervalSeconds": 2.5,
+    "blinkMaxIntervalSeconds": 7.0
+  },
+
+  "musicBubble": {
+    "enabled": true,
+    "emergeSeconds": 0.25,
+    "holdSeconds": 10.0,
+    "retractSeconds": 0.25,
+    "anchorHeightAboveGround": 55,
+    "artSize": 80,
+    "width": 300
+  }
+}

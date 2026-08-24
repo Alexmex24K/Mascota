@@ -35,3 +35,14 @@ graphify-out/
 
 ## code-review-graph index (SQLite, rebuilt from source on demand)
 .code-review-graph/
+
+## API keys for the assistant. Never versioned — copy ai-keys.example.json to
+## ai-keys.json and fill it in, or use the {NAME}_API_KEY environment variables.
+## No leading slash and no directory on purpose: a pattern containing a slash is
+## anchored to this file's folder, so "Config/ai-keys.json" would have left the
+## copy under DesktopPet/Config tracked — the very folder it is most natural to
+## drop the key into, since the build copies it to the output.
+ai-keys.json
+
+## Saved assistant transcript (local, per-machine).
+conversation.json

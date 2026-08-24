@@ -10,18 +10,19 @@ namespace DesktopPet.UI;
 /// <summary>
 /// Draws the drawer's pixel-art background: a flat purple bar flush against the top of the
 /// screen with a two-step pixelated corner cut at the bottom (no smooth/anti-aliased rounding —
-/// same "every corner pixel stays a square block" rule <see cref="MusicBubbleCanvas"/> follows),
-/// plus the house icon. Pure presentation; <see cref="FunctionsDrawerWindow"/> owns everything else.
+/// same "every corner pixel stays a square block" rule <see cref="MusicBubbleCanvas"/> follows).
+///
+/// Background only. The slot icons live inside their own buttons in the XAML rather than being
+/// painted here, so hit-testing and hover states come free and adding a slot is one more button
+/// instead of another hand-placed rectangle.
 /// </summary>
 public sealed class FunctionsDrawerCanvas : Control
 {
     private const double CornerStepSize = 6.0;
-    private const double IconSize = 40.0;
 
     private static readonly IBrush FillBrush = new SolidColorBrush(Color.FromRgb(0x3a, 0x22, 0x52));
     private static readonly IBrush ShadowBrush = new SolidColorBrush(Color.FromRgb(0x23, 0x12, 0x37));
     private static readonly IBrush AccentBrush = new SolidColorBrush(Color.FromRgb(0x96, 0x6e, 0xc8));
-    private static readonly Bitmap? HouseIcon = LoadIcon("house_icon.png");
 
     public override void Render(DrawingContext context)
     {
@@ -54,20 +55,5 @@ public sealed class FunctionsDrawerCanvas : Control
 
         // Thin top highlight, matching the beveled-panel emboss style used elsewhere in the app.
         context.DrawRectangle(AccentBrush, null, new Rect(0, 0, w, 1));
-
-        if (HouseIcon is not null)
-        {
-            var iconRect = new Rect((w - IconSize) / 2.0, 4, IconSize, IconSize);
-            using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.None }))
-            {
-                context.DrawImage(HouseIcon, new Rect(0, 0, HouseIcon.PixelSize.Width, HouseIcon.PixelSize.Height), iconRect);
-            }
-        }
-    }
-
-    private static Bitmap? LoadIcon(string fileName)
-    {
-        var path = Path.Combine(AppContext.BaseDirectory, "Assets", "Sprites", fileName);
-        return File.Exists(path) ? new Bitmap(path) : null;
     }
 }

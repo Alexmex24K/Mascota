@@ -204,7 +204,7 @@ public sealed class MusicBubbleCanvas : Control
     /// ContentMargin stays fixed. Rounded the same way <see cref="DrawFrame"/> rounds topDest,
     /// so content lines up with where the band is actually drawn, not a fractional estimate of it.
     /// </summary>
-    private static double GetTopBandHeight(double windowWidth)
+    public static double GetTopBandHeightFor(double windowWidth)
     {
         if (Frame is null)
         {
@@ -238,17 +238,14 @@ public sealed class MusicBubbleCanvas : Control
         using (context.PushTransform(transform))
         using (context.PushOpacity(Math.Clamp(Scale * 1.4, 0, 1)))
         {
-            using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.None }))
-            {
-                DrawFrame(context, bounds);
-            }
+            DrawFrameInto(context, bounds, TailOffsetX);
 
             if (_track is null)
             {
                 return;
             }
 
-            var contentTop = GetTopBandHeight(bounds.Width) + ContentMargin;
+            var contentTop = GetTopBandHeightFor(bounds.Width) + ContentMargin;
 
             // The content row is as tall as whichever column is taller, and each column is
             // centered against it — the art is usually the taller of the two, and leaving the
@@ -300,9 +297,18 @@ public sealed class MusicBubbleCanvas : Control
     /// it can't slide over either bottom corner) so it can keep pointing at the pet even when
     /// the window itself has been shifted to stay on-screen.
     /// </summary>
-    private void DrawFrame(DrawingContext context, Rect bounds)
+    public static void DrawFrameInto(DrawingContext context, Rect bounds, double tailOffsetX)
     {
-        var frame = Frame!;
+        if (Frame is null)
+        {
+            return;
+        }
+
+        // Nearest-neighbour is pushed here rather than by each caller, so no bubble can
+        // accidentally render this pixel-art frame smoothed.
+        using var pixelated = context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.None });
+
+        var frame = Frame;
         var frameW = frame.PixelSize.Width;
         var frameH = frame.PixelSize.Height;
         var pixelScale = bounds.Width / frameW;
@@ -317,7 +323,7 @@ public sealed class MusicBubbleCanvas : Control
         // edge-antialiased slightly differently by the renderer, which shows up as a thin seam
         // (a line of blended color) exactly where the bottom-body band meets the tail band.
         var totalHeight = Math.Round(bounds.Height);
-        var topDest = GetTopBandHeight(bounds.Width);
+        var topDest = GetTopBandHeightFor(bounds.Width);
         var bottomBodyDest = Math.Round(bottomBodySrc * pixelScale);
         var tailDest = Math.Round(tailSrc * pixelScale);
 
@@ -330,7 +336,7 @@ public sealed class MusicBubbleCanvas : Control
         var cornerDest = CornerRadiusSource * pixelScale;
         var tailHalfWidthDest = TailHalfWidthSource * pixelScale;
         var maxShift = Math.Max(0, bounds.Width / 2.0 - cornerDest - tailHalfWidthDest);
-        var shift = Math.Round(Math.Clamp(TailOffsetX, -maxShift, maxShift));
+        var shift = Math.Round(Math.Clamp(tailOffsetX, -maxShift, maxShift));
         context.DrawImage(frame, new Rect(0, frameH - tailSrc, frameW, tailSrc), new Rect(shift, tailDestY, bounds.Width, tailDest));
 
         var middleDestHeight = bottomBodyDestY - topDest;

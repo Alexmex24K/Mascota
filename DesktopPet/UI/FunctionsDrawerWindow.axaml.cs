@@ -1,5 +1,7 @@
 using System;
 using Avalonia;
+using System.IO;
+using Avalonia.Media.Imaging;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
@@ -26,6 +28,9 @@ public partial class FunctionsDrawerWindow : Window
     private readonly FunctionsDrawerCanvas _canvas = new();
 
     private const double AnimDurationSeconds = 0.22;
+
+    /// <summary>Height of the bar itself, so sibling panels know where its underside is without guessing.</summary>
+    public const double BarHeight = 60.0;
 
     /// <summary>Seconds the drawer stays down once left alone before it retracts by itself.</summary>
     private const double AutoHideSeconds = 4.0;
@@ -69,6 +74,7 @@ public partial class FunctionsDrawerWindow : Window
         var host = this.FindControl<Panel>("DrawerHost")!;
         host.Children.Insert(0, _canvas);
 
+        LoadSlotIcons();
         WireUpMenu();
 
         _mainWindow.EnteredHouse += OnPetEnteredHouse;
@@ -234,8 +240,52 @@ public partial class FunctionsDrawerWindow : Window
     /// currently in the house, decided fresh every time the flyout is about to open (not once
     /// at startup) since that state can change at any point between opens.
     /// </summary>
+    /// <summary>
+    /// Fills the slot images from the sprites on disk. The XAML deliberately carries no Source:
+    /// an <c>Image Source="/Assets/..."</c> is resolved against resources compiled into the
+    /// assembly, and this project ships its sprites as plain files copied next to the executable
+    /// so they can be swapped without a rebuild. Loading them the same way every other sprite in
+    /// the app is loaded keeps that one rule intact.
+    /// </summary>
+    private void LoadSlotIcons()
+    {
+        foreach (var name in new[] { "house_icon", "chat_icon", "history_icon" })
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "Assets", "Sprites", $"{name}.png");
+            if (!File.Exists(path))
+            {
+                _logger.LogWarning("Slot icon missing: {Path}", path);
+                continue;
+            }
+
+            this.FindControl<Image>($"{name}Image")!.Source = new Bitmap(path);
+        }
+    }
+
+    /// <summary>The chat slot was pressed. The drawer does not know or care what opens.</summary>
+    public event Action? AskRequested;
+
+    /// <summary>The history slot was pressed.</summary>
+    public event Action? HistoryRequested;
+
     private void WireUpMenu()
     {
+        this.FindControl<Button>("AskButton")!.Click += (_, _) =>
+        {
+            // The panel unfolds from under the bar, so the bar stays put while it is up — the
+            // countdown would otherwise retract the drawer out from over an open prompt box.
+            _isAwaitingPetArrival = false;
+            StopAutoHide();
+            AskRequested?.Invoke();
+        };
+
+        this.FindControl<Button>("HistoryButton")!.Click += (_, _) =>
+        {
+            StopAutoHide();
+            HistoryRequested?.Invoke();
+            AnimateTo(open: false);
+        };
+
         var houseButton = this.FindControl<Button>("HouseButton")!;
         var flyout = (Flyout)houseButton.Flyout!;
         _flyout = flyout;

@@ -1,0 +1,180 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using DesktopPet.Core.Configuration;
+using Microsoft.Extensions.Logging;
+
+namespace DesktopPet.Core.Assistant;
+
+/// <summary>
+/// The whole provider chain, three times over. Gemini, Groq and Mistral all publish an
+/// OpenAI-shaped <c>/chat/completions</c> endpoint — Gemini's lives under a compatibility path
+/// rather than being its native API — so the only thing that differs between them is a URL, a
+/// model name and which key to send. One class, configured per entry in <c>assistant.providers</c>.
+/// </summary>
+public sealed class OpenAiCompatibleProvider : IAssistantProvider
+{
+    private readonly AssistantProviderSettings _settings;
+    private readonly string? _apiKey;
+    private readonly HttpClient _http;
+    private readonly TimeSpan _timeout;
+    private readonly ILogger _logger;
+
+    public OpenAiCompatibleProvider(
+        AssistantProviderSettings settings,
+        string? apiKey,
+        HttpClient http,
+        TimeSpan timeout,
+        ILogger logger)
+    {
+        _settings = settings;
+        _apiKey = string.IsNullOrWhiteSpace(apiKey) ? null : apiKey.Trim();
+        _http = http;
+        _timeout = timeout;
+        _logger = logger;
+    }
+
+    public string Name => _settings.Name;
+
+    public bool IsConfigured => _apiKey is not null;
+
+    public async Task<AskResult> AskAsync(IReadOnlyList<ChatTurn> context, string prompt, CancellationToken token)
+    {
+        if (_apiKey is null)
+        {
+            return AskResult.NotConfigured;
+        }
+
+        HttpResponseMessage response;
+        string payload;
+
+        try
+        {
+            payload = BuildPayload(context, prompt);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "{Provider}: could not build the request", Name);
+            return AskResult.Rejected("malformed request");
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(_timeout);
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{_settings.BaseUrl.TrimEnd('/')}/chat/completions")
+            {
+                Content = new StringContent(payload, Encoding.UTF8, "application/json"),
+            };
+
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
+            response = await _http.SendAsync(request, timeout.Token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "{Provider}: unreachable", Name);
+            return AskResult.Unreachable(ex.Message);
+        }
+
+        using (response)
+        {
+            var body = await response.Content.ReadAsStringAsync(CancellationToken.None);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                // 5xx means the service itself stumbled and the next provider is worth a try for
+                // the same reason a timeout is; 4xx is a considered "no" — bad key, spent quota,
+                // retired model — and re-sending it anywhere else changes nothing about this one.
+                var detail = $"HTTP {(int)response.StatusCode} {Summarise(body)}";
+                _logger.LogDebug("{Provider}: refused — {Detail}", Name, detail);
+
+                return response.StatusCode >= HttpStatusCode.InternalServerError
+                    ? AskResult.Unreachable(detail)
+                    : AskResult.Rejected(detail);
+            }
+
+            var answer = ExtractAnswer(body);
+            if (string.IsNullOrWhiteSpace(answer))
+            {
+                _logger.LogDebug("{Provider}: answered with nothing usable", Name);
+                return AskResult.Rejected("empty answer");
+            }
+
+            return AskResult.Answered(answer.Trim());
+        }
+    }
+
+    private string BuildPayload(IReadOnlyList<ChatTurn> context, string prompt)
+    {
+        var buffer = new System.IO.MemoryStream();
+        using (var json = new Utf8JsonWriter(buffer))
+        {
+            json.WriteStartObject();
+            json.WriteString("model", _settings.Model);
+            json.WriteNumber("max_tokens", _settings.MaxTokens);
+            json.WriteNumber("temperature", _settings.Temperature);
+
+            json.WriteStartArray("messages");
+
+            if (!string.IsNullOrWhiteSpace(_settings.SystemPrompt))
+            {
+                WriteMessage(json, "system", _settings.SystemPrompt);
+            }
+
+            foreach (var turn in context)
+            {
+                WriteMessage(json, turn.Role, turn.Content);
+            }
+
+            WriteMessage(json, ChatTurn.User, prompt);
+
+            json.WriteEndArray();
+            json.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(buffer.ToArray());
+    }
+
+    private static void WriteMessage(Utf8JsonWriter json, string role, string content)
+    {
+        json.WriteStartObject();
+        json.WriteString("role", role);
+        json.WriteString("content", content);
+        json.WriteEndObject();
+    }
+
+    private static string? ExtractAnswer(string body)
+    {
+        using var document = JsonDocument.Parse(body);
+
+        if (!document.RootElement.TryGetProperty("choices", out var choices) ||
+            choices.ValueKind != JsonValueKind.Array ||
+            choices.GetArrayLength() == 0)
+        {
+            return null;
+        }
+
+        var first = choices[0];
+        return first.TryGetProperty("message", out var message) && message.TryGetProperty("content", out var content)
+            ? content.GetString()
+            : null;
+    }
+
+    /// <summary>Trims an error body down to something a log line can carry without becoming a wall of JSON.</summary>
+    private static string Summarise(string body)
+    {
+        var flattened = body.Replace('\n', ' ').Replace('\r', ' ').Trim();
+        return flattened.Length <= 200 ? flattened : flattened[..200] + "…";
+    }
+}

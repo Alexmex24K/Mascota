@@ -10,44 +10,69 @@
         Topmost="True"
         WindowStartupLocation="Manual"
         SizeToContent="Manual"
-        Width="72"
+        Width="164"
         Height="60">
+    <Window.Styles>
+        <!-- One look for every slot: the icon carries the meaning, the bar carries the colour. -->
+        <Style Selector="Button.slot">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Margin" Value="0,4,0,0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+        </Style>
+        <Style Selector="Button.slot:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#4a2d68" />
+        </Style>
+        <Style Selector="Button.menu">
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="#3a2252" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="10,6" />
+        </Style>
+    </Window.Styles>
+
     <Panel Name="DrawerHost">
-        <Button Name="HouseButton"
-                Width="40" Height="40"
-                Margin="0,4,0,0"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Top"
-                Background="Transparent"
-                BorderThickness="0"
-                Padding="0"
-                Cursor="Hand">
-            <Button.Flyout>
-                <Flyout Placement="Bottom" ShowMode="Transient">
-                    <StackPanel Width="150" Spacing="1" Background="#231237">
-                        <StackPanel Name="SendAwayPanel" Spacing="1">
-                            <Button Name="Preset1Button" Content="30 min" HorizontalContentAlignment="Left" HorizontalAlignment="Stretch"
-                                    Background="#3a2252" Foreground="White" BorderThickness="0" CornerRadius="0" Padding="10,6" />
-                            <Button Name="Preset2Button" Content="2 h" HorizontalContentAlignment="Left" HorizontalAlignment="Stretch"
-                                    Background="#3a2252" Foreground="White" BorderThickness="0" CornerRadius="0" Padding="10,6" />
-                            <Button Name="CustomButton" Content="Personalizado..." HorizontalContentAlignment="Left" HorizontalAlignment="Stretch"
-                                    Background="#3a2252" Foreground="White" BorderThickness="0" CornerRadius="0" Padding="10,6" />
-                            <StackPanel Name="CustomInputPanel" Orientation="Horizontal" IsVisible="False"
-                                        Background="#231237" Spacing="4" Margin="10,4">
-                                <NumericUpDown Name="CustomMinutesInput" Width="90" Minimum="1" Maximum="1440" Value="15"
-                                               FormatString="0" ShowButtonSpinner="True" Background="#3a2252" Foreground="White" BorderThickness="0" />
-                                <Button Name="CustomConfirmButton" Content="OK" Background="#966ec8" Foreground="White" BorderThickness="0" CornerRadius="0" Padding="8,4" />
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Top">
+
+            <Button Name="HouseButton" Classes="slot" ToolTip.Tip="Mandar a la casa">
+                <Image Name="house_iconImage" RenderOptions.BitmapInterpolationMode="None" />
+                <Button.Flyout>
+                    <Flyout Placement="Bottom" ShowMode="Transient">
+                        <StackPanel Width="150" Spacing="1" Background="#231237">
+                            <StackPanel Name="SendAwayPanel" Spacing="1">
+                                <Button Name="Preset1Button" Classes="menu" Content="30 min" />
+                                <Button Name="Preset2Button" Classes="menu" Content="2 h" />
+                                <Button Name="CustomButton" Classes="menu" Content="Personalizado..." />
+                                <StackPanel Name="CustomInputPanel" Orientation="Horizontal" IsVisible="False"
+                                            Background="#231237" Spacing="4" Margin="10,4">
+                                    <NumericUpDown Name="CustomMinutesInput" Width="90" Minimum="1" Maximum="1440" Value="15"
+                                                   FormatString="0" ShowButtonSpinner="True" Background="#3a2252" Foreground="White" BorderThickness="0" />
+                                    <Button Name="CustomConfirmButton" Content="OK" Background="#966ec8" Foreground="White" BorderThickness="0" CornerRadius="0" Padding="8,4" />
+                                </StackPanel>
+                                <Rectangle Height="1" Fill="#966ec8" Margin="0,2" />
+                                <Button Name="IndefiniteButton" Classes="menu" Content="Hasta que la saques" />
                             </StackPanel>
-                            <Rectangle Height="1" Fill="#966ec8" Margin="0,2" />
-                            <Button Name="IndefiniteButton" Content="Hasta que la saques" HorizontalContentAlignment="Left" HorizontalAlignment="Stretch"
-                                    Background="#3a2252" Foreground="White" BorderThickness="0" CornerRadius="0" Padding="10,6" />
+                            <Button Name="ReturnButton" Classes="menu" Content="Sacar de la casa" IsVisible="False" />
                         </StackPanel>
-                        <Button Name="ReturnButton" Content="Sacar de la casa" HorizontalContentAlignment="Left" HorizontalAlignment="Stretch"
-                                IsVisible="False"
-                                Background="#3a2252" Foreground="White" BorderThickness="0" CornerRadius="0" Padding="10,6" />
-                    </StackPanel>
-                </Flyout>
-            </Button.Flyout>
-        </Button>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+
+            <Button Name="AskButton" Classes="slot" ToolTip.Tip="Preguntar algo">
+                <Image Name="chat_iconImage" RenderOptions.BitmapInterpolationMode="None" />
+            </Button>
+
+            <Button Name="HistoryButton" Classes="slot" ToolTip.Tip="Ver respuestas anteriores">
+                <Image Name="history_iconImage" RenderOptions.BitmapInterpolationMode="None" />
+            </Button>
+
+        </StackPanel>
     </Panel>
 </Window>

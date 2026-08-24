@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="DesktopPet.UI.AssistantBubbleWindow"
+        Title="DesktopPet Answer"
+        SystemDecorations="None"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        CanResize="False"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="Manual"
+        SizeToContent="Manual"
+        Width="380"
+        Height="160">
+    <Panel Name="BubbleHost" />
+</Window>

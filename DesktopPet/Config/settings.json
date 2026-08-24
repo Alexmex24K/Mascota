@@ -46,5 +46,18 @@
 
   "house": {
     "presetMinutes": [30, 120]
+  },
+
+  "assistant": {
+    "enabled": true,
+    "timeoutSeconds": 25,
+    "contextTurns": 8,
+    "contextCharBudget": 6000,
+    "historyLimit": 200,
+    "providers": [
+      { "name": "gemini",  "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "gemini-2.0-flash",        "maxTokens": 700, "temperature": 0.7 },
+      { "name": "groq",    "baseUrl": "https://api.groq.com/openai/v1",                          "model": "llama-3.3-70b-versatile", "maxTokens": 700, "temperature": 0.7 },
+      { "name": "mistral", "baseUrl": "https://api.mistral.ai/v1",                               "model": "mistral-small-latest",    "maxTokens": 700, "temperature": 0.7 }
+    ]
   }
 }

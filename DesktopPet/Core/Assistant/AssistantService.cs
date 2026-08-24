@@ -1,0 +1,102 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using DesktopPet.Core.Configuration;
+using Microsoft.Extensions.Logging;
+
+namespace DesktopPet.Core.Assistant;
+
+/// <summary>What came back from asking, ready to put in a bubble.</summary>
+public sealed record AssistantAnswer(bool Ok, string Text, string? ProviderName);
+
+/// <summary>
+/// Asks the configured providers in order until one answers, remembers both halves of the
+/// exchange, and hands back something the bubble can always display — including when nothing
+/// worked, since a pet that silently ignores a question is worse than one that admits it failed.
+/// </summary>
+public sealed class AssistantService
+{
+    private readonly IReadOnlyList<IAssistantProvider> _providers;
+    private readonly ConversationStore _store;
+    private readonly AssistantSettings _settings;
+    private readonly ILogger<AssistantService> _logger;
+
+    public AssistantService(
+        IEnumerable<IAssistantProvider> providers,
+        ConversationStore store,
+        IConfigurationService config,
+        ILogger<AssistantService> logger)
+    {
+        _providers = providers.ToArray();
+        _store = store;
+        _settings = config.Settings.Assistant;
+        _logger = logger;
+
+        var configured = _providers.Where(p => p.IsConfigured).Select(p => p.Name).ToArray();
+        if (configured.Length == 0)
+        {
+            _logger.LogWarning(
+                "Assistant has no usable provider: no API keys found. Add them to Config/ai-keys.json or set GEMINI_API_KEY / GROQ_API_KEY / MISTRAL_API_KEY.");
+        }
+        else
+        {
+            _logger.LogInformation("Assistant provider order: {Order}", string.Join(" then ", configured));
+        }
+    }
+
+    public ConversationStore History => _store;
+
+    /// <summary>True when at least one provider has a key, so the UI can say why nothing will happen.</summary>
+    public bool IsUsable => _providers.Any(p => p.IsConfigured);
+
+    public async Task<AssistantAnswer> AskAsync(string prompt, CancellationToken token)
+    {
+        prompt = prompt.Trim();
+        if (prompt.Length == 0)
+        {
+            return new AssistantAnswer(false, "No escribiste nada.", null);
+        }
+
+        if (!IsUsable)
+        {
+            return new AssistantAnswer(false, "Sin clave de API configurada. Ponla en Config/ai-keys.json.", null);
+        }
+
+        var context = _store.RecentContext(_settings.ContextTurns, _settings.ContextCharBudget);
+        _logger.LogDebug("Asking with {Count} remembered messages as context", context.Count);
+
+        var failures = new List<string>();
+
+        foreach (var provider in _providers)
+        {
+            token.ThrowIfCancellationRequested();
+
+            var result = await provider.AskAsync(context, prompt, token);
+
+            switch (result.Outcome)
+            {
+                case AskOutcome.Answered when result.Answer is not null:
+                    _logger.LogInformation("{Provider} answered in {Chars} characters", provider.Name, result.Answer.Length);
+                    _store.Append(ChatTurn.FromUser(prompt));
+                    _store.Append(ChatTurn.FromAssistant(result.Answer));
+                    return new AssistantAnswer(true, result.Answer, provider.Name);
+
+                case AskOutcome.NotConfigured:
+                    // Silent: an unconfigured provider is a deliberate gap, not a fault worth reporting.
+                    break;
+
+                default:
+                    failures.Add($"{provider.Name}: {result.Detail}");
+                    _logger.LogWarning("{Provider} did not answer — {Detail}", provider.Name, result.Detail);
+                    break;
+            }
+        }
+
+        // Nothing worked. The question is deliberately not recorded: remembering a prompt with no
+        // reply would poison the context of the next attempt with a dangling turn.
+        _logger.LogWarning("No provider answered. {Failures}", string.Join(" | ", failures));
+        return new AssistantAnswer(false, "No pude responder ahora mismo. Inténtalo en un momento.", null);
+    }
+}

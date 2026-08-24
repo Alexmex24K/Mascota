@@ -1,5 +1,8 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Linq;
+using DesktopPet.Core.Assistant;
 using System.Net.Http;
 using Avalonia;
 using Avalonia.Controls;
@@ -108,6 +111,17 @@ public partial class App : Application
         var drawer = _serviceProvider!.GetRequiredService<FunctionsDrawerWindow>();
         drawer.Show();
 
+        // The prompt panel and the answer bubble are both always-open-at-the-OS-level windows,
+        // parked off-screen until wanted, same as the drawer itself.
+        var input = _serviceProvider!.GetRequiredService<AssistantInputWindow>();
+        var bubble = _serviceProvider!.GetRequiredService<AssistantBubbleWindow>();
+        input.Show();
+        bubble.Show();
+
+        drawer.AskRequested += input.Open;
+        drawer.HistoryRequested += () => _serviceProvider!.GetRequiredService<AssistantHistoryWindow>().ShowHistory();
+        input.Answered += bubble.Show;
+
         var gestureWatcher = _serviceProvider!.GetRequiredService<ITopEdgeGestureWatcher>();
 
         // Both of these arrive on the hook's own thread (deliberately — see the watcher), so the
@@ -207,6 +221,37 @@ public partial class App : Application
 
         services.AddSingleton<IMediaInfoService, SystemMediaWatcher>();
         services.AddSingleton<MusicBubbleWindow>();
+
+        // Assistant. Every provider speaks the same OpenAI-shaped protocol, so the list is built
+        // from settings rather than from three near-identical classes — the order in
+        // assistant.providers is the fallback order.
+        services.AddSingleton<ApiKeyStore>();
+        services.AddSingleton(sp => new ConversationStore(
+            sp.GetRequiredService<IConfigurationService>().Settings.Assistant.HistoryLimit,
+            sp.GetRequiredService<ILogger<ConversationStore>>()));
+
+        services.AddSingleton<IEnumerable<IAssistantProvider>>(sp =>
+        {
+            var assistant = sp.GetRequiredService<IConfigurationService>().Settings.Assistant;
+            var keys = sp.GetRequiredService<ApiKeyStore>();
+            var http = sp.GetRequiredService<HttpClient>();
+            var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
+            var timeout = TimeSpan.FromSeconds(Math.Max(1, assistant.TimeoutSeconds));
+
+            return assistant.Providers
+                .Select(p => (IAssistantProvider)new OpenAiCompatibleProvider(
+                    p,
+                    keys.For(p.Name),
+                    http,
+                    timeout,
+                    loggerFactory.CreateLogger($"Assistant.{p.Name}")))
+                .ToArray();
+        });
+
+        services.AddSingleton<AssistantService>();
+        services.AddSingleton<AssistantInputWindow>();
+        services.AddSingleton<AssistantBubbleWindow>();
+        services.AddSingleton<AssistantHistoryWindow>();
 
         // Functions drawer
         services.AddSingleton<FunctionsDrawerWindow>();

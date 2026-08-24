@@ -1,0 +1,45 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="DesktopPet.UI.AssistantHistoryWindow"
+        Title="Respuestas anteriores"
+        SystemDecorations="None"
+        Background="#231237"
+        CanResize="False"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="CenterScreen"
+        Width="560"
+        Height="480">
+    <Border BorderBrush="#966ec8" BorderThickness="2">
+        <DockPanel LastChildFill="True">
+
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Background="#3a2252">
+                <TextBlock Grid.Column="0"
+                           Text="Respuestas anteriores"
+                           FontFamily="Consolas" FontSize="14" FontWeight="Bold"
+                           Foreground="#ece4f6"
+                           VerticalAlignment="Center"
+                           Margin="12,10" />
+                <Button Grid.Column="1" Name="ClearButton" Content="Borrar todo"
+                        Background="#4a2d68" Foreground="#d6beeb" BorderThickness="0" CornerRadius="0"
+                        Padding="10,6" Margin="0,8,8,8" Cursor="Hand" />
+                <Button Grid.Column="2" Name="CloseButton" Content="Cerrar"
+                        Background="#966ec8" Foreground="White" BorderThickness="0" CornerRadius="0"
+                        Padding="14,6" Margin="0,8,10,8" Cursor="Hand" />
+            </Grid>
+
+            <TextBlock Name="EmptyLabel"
+                       DockPanel.Dock="Top"
+                       Text="Todavia no has preguntado nada."
+                       FontFamily="Consolas" FontSize="12"
+                       Foreground="#85759a"
+                       Margin="14,16"
+                       IsVisible="False" />
+
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel Name="EntriesPanel" Margin="10" Spacing="10" />
+            </ScrollViewer>
+
+        </DockPanel>
+    </Border>
+</Window>

@@ -1,0 +1,48 @@
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace DesktopPet.Core.Assistant;
+
+/// <summary>Why an attempt at one provider ended, so the chain knows whether trying the next is worth it.</summary>
+public enum AskOutcome
+{
+    /// <summary>Got an answer.</summary>
+    Answered,
+
+    /// <summary>No key configured for this provider, so it was skipped without a request.</summary>
+    NotConfigured,
+
+    /// <summary>Reached and understood, but it refused: quota exhausted, key rejected, model retired.</summary>
+    Rejected,
+
+    /// <summary>Never heard from: timeout, DNS failure, connection refused, 5xx.</summary>
+    Unreachable,
+}
+
+public sealed record AskResult(AskOutcome Outcome, string? Answer, string? Detail)
+{
+    public static readonly AskResult NotConfigured = new(AskOutcome.NotConfigured, null, null);
+
+    public static AskResult Answered(string answer) => new(AskOutcome.Answered, answer, null);
+
+    public static AskResult Rejected(string detail) => new(AskOutcome.Rejected, null, detail);
+
+    public static AskResult Unreachable(string detail) => new(AskOutcome.Unreachable, null, detail);
+}
+
+/// <summary>
+/// One place that can answer a prompt. Implementations never throw — every failure comes back as
+/// an <see cref="AskOutcome"/> so <see cref="AssistantService"/> can decide whether to fall
+/// through to the next provider in the configured order.
+/// </summary>
+public interface IAssistantProvider
+{
+    /// <summary>Short name as written in <c>assistant.providers</c> and in the logs.</summary>
+    string Name { get; }
+
+    /// <summary>True when this provider has the credentials it needs to be worth calling.</summary>
+    bool IsConfigured { get; }
+
+    Task<AskResult> AskAsync(IReadOnlyList<ChatTurn> context, string prompt, CancellationToken token);
+}

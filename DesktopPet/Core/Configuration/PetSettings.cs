@@ -35,6 +35,70 @@ public sealed class PetSettings
     public BreathingSettings Breathing { get; set; } = new();
     public MusicBubbleSettings MusicBubble { get; set; } = new();
     public HouseSettings House { get; set; } = new();
+    public AssistantSettings Assistant { get; set; } = new();
+}
+
+public sealed class AssistantSettings
+{
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Seconds a single provider gets to answer before the chain moves on. Generous compared to the art lookup: a model composing a paragraph legitimately takes seconds, and there is nothing waiting on it but a bubble.</summary>
+    public double TimeoutSeconds { get; set; } = 25.0;
+
+    /// <summary>How many past messages to replay so the model follows a conversation instead of answering each question cold.</summary>
+    public int ContextTurns { get; set; } = 8;
+
+    /// <summary>Hard ceiling on the characters those messages may add up to. Turn count alone is no protection — one pasted stack trace outweighs a dozen short exchanges.</summary>
+    public int ContextCharBudget { get; set; } = 6000;
+
+    /// <summary>How many messages the on-disk transcript keeps before the oldest start falling off.</summary>
+    public int HistoryLimit { get; set; } = 200;
+
+    /// <summary>Tried strictly in this order, each one skipped when it has no key.</summary>
+    public AssistantProviderSettings[] Providers { get; set; } =
+    {
+        new()
+        {
+            Name = "gemini",
+            BaseUrl = "https://generativelanguage.googleapis.com/v1beta/openai",
+            Model = "gemini-2.0-flash",
+        },
+        new()
+        {
+            Name = "groq",
+            BaseUrl = "https://api.groq.com/openai/v1",
+            Model = "llama-3.3-70b-versatile",
+        },
+        new()
+        {
+            Name = "mistral",
+            BaseUrl = "https://api.mistral.ai/v1",
+            Model = "mistral-small-latest",
+        },
+    };
+}
+
+public sealed class AssistantProviderSettings
+{
+    /// <summary>Also the key's name in Config/ai-keys.json and in {NAME}_API_KEY.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Root of the OpenAI-compatible API; "/chat/completions" is appended.</summary>
+    public string BaseUrl { get; set; } = string.Empty;
+
+    /// <summary>Model identifier. Kept in settings because providers retire and rename these often.</summary>
+    public string Model { get; set; } = string.Empty;
+
+    public int MaxTokens { get; set; } = 700;
+
+    public double Temperature { get; set; } = 0.7;
+
+    /// <summary>Steers length and tone. The answer has to fit in a speech bubble over the desktop, so brevity is a requirement rather than a preference.</summary>
+    public string SystemPrompt { get; set; } =
+        "Eres el asistente de una mascota de escritorio con forma de pulpo. " +
+        "Respondes en el idioma en que te escriban. " +
+        "Se breve y directo: tu respuesta se muestra en un bocadillo pequeno sobre el escritorio, " +
+        "asi que evita listas largas y parrafos extensos salvo que te los pidan expresamente.";
 }
 
 public sealed class HouseSettings

@@ -1,0 +1,6 @@
+{
+  "_comment": "Copia este archivo como ai-keys.json y pega tus claves. ai-keys.json esta en .gitignore y nunca se sube.",
+  "gemini": "",
+  "groq": "",
+  "mistral": ""
+}

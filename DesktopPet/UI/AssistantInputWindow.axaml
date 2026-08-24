@@ -1,0 +1,52 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="DesktopPet.UI.AssistantInputWindow"
+        Title="DesktopPet Ask"
+        SystemDecorations="None"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        CanResize="False"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="Manual"
+        SizeToContent="Manual"
+        Width="420"
+        Height="112">
+    <Border Background="#3a2252" BorderBrush="#231237" BorderThickness="2" Padding="10">
+        <DockPanel LastChildFill="True">
+
+            <TextBlock Name="StatusText"
+                       DockPanel.Dock="Bottom"
+                       Margin="2,6,2,0"
+                       FontFamily="Consolas"
+                       FontSize="11"
+                       Foreground="#a894be"
+                       Text="Enter para enviar · Esc para cerrar" />
+
+            <Button Name="SendButton"
+                    DockPanel.Dock="Right"
+                    Margin="8,0,0,0"
+                    Width="72"
+                    Background="#966ec8"
+                    Foreground="White"
+                    BorderThickness="0"
+                    CornerRadius="0"
+                    Cursor="Hand"
+                    Content="Enviar" />
+
+            <TextBox Name="PromptBox"
+                     AcceptsReturn="False"
+                     TextWrapping="Wrap"
+                     Watermark="Preguntale algo al pulpo..."
+                     FontFamily="Consolas"
+                     FontSize="13"
+                     Background="#231237"
+                     Foreground="#ece4f6"
+                     CaretBrush="#966ec8"
+                     SelectionBrush="#4a2d68"
+                     BorderThickness="0"
+                     Padding="8,6" />
+
+        </DockPanel>
+    </Border>
+</Window>

@@ -1,9 +1,10 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
-using Avalonia;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia.Controls;
-using Avalonia.Layout;
+using Avalonia.Input;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using DesktopPet.Core.Assistant;
@@ -13,157 +14,178 @@ using Microsoft.Extensions.Logging;
 namespace DesktopPet.UI;
 
 /// <summary>
-/// First-run setup for the assistant, shown the first time the chat slot is used with no key
-/// anywhere. The app cannot create an account — that only happens on the provider's own site — so
-/// this does the two things it can: send the user to the right page, and take the key they come
-/// back with, writing it to the gitignored file so it never has to be pasted into a JSON by hand.
+/// Signing in to Groq, and the only way the assistant ever gets a key.
 ///
-/// Each provider is listed with what signing up actually costs, because "Gemini, Groq, Mistral"
-/// means nothing to someone who has not researched them, and the differences that matter here —
-/// one wants only an email, another a phone number, a third trains on what you send — are exactly
-/// the ones a bare list hides.
+/// The key is never taken on trust: pressing Connect spends one real request on it, and the
+/// window only closes once the service has actually answered. A key that is mistyped, revoked, or
+/// copied from the wrong provider is indistinguishable from a good one until something tries it,
+/// and finding that out here — with the field still on screen — beats finding out later as an
+/// unexplained failure in a bubble.
+///
+/// The window has no system title bar, so dragging is wired to the header strip by hand.
 /// </summary>
 public partial class AssistantSetupWindow : Window
 {
-    private static readonly IBrush CardBrush = new SolidColorBrush(Color.FromRgb(0x2a, 0x1a, 0x40));
-    private static readonly IBrush OkBrush = new SolidColorBrush(Color.FromRgb(0x9d, 0xc4, 0xea));
+    private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.FromRgb(0xe8, 0x8a, 0xa9));
+    private static readonly IBrush WorkingBrush = new SolidColorBrush(Color.FromRgb(0x9d, 0xc4, 0xea));
+    private static readonly IBrush QuietBrush = new SolidColorBrush(Color.FromRgb(0xa8, 0x94, 0xbe));
 
+    private readonly AssistantService _assistant;
     private readonly ApiKeyStore _keys;
-    private readonly AssistantSettings _settings;
+    private readonly AssistantProviderSettings _provider;
     private readonly ILogger<AssistantSetupWindow> _logger;
-    private readonly Dictionary<string, TextBox> _boxes = new(StringComparer.OrdinalIgnoreCase);
 
+    private TextBox _keyBox = null!;
     private TextBlock _status = null!;
+    private Button _connectButton = null!;
+    private Button _signupButton = null!;
+    private CancellationTokenSource? _checking;
 
-    /// <summary>Raised when at least one key was saved, so the caller can go straight on to asking.</summary>
+    /// <summary>Raised once a key has been proven to work and stored.</summary>
     public event Action? Configured;
 
-    public AssistantSetupWindow(ApiKeyStore keys, IConfigurationService config, ILogger<AssistantSetupWindow> logger)
+    public AssistantSetupWindow(
+        AssistantService assistant,
+        ApiKeyStore keys,
+        IConfigurationService config,
+        ILogger<AssistantSetupWindow> logger)
     {
+        _assistant = assistant;
         _keys = keys;
-        _settings = config.Settings.Assistant;
         _logger = logger;
+        _provider = config.Settings.Assistant.Providers.FirstOrDefault() ?? new AssistantProviderSettings { Name = "groq" };
 
         InitializeComponent();
 
+        _keyBox = this.FindControl<TextBox>("KeyBox")!;
         _status = this.FindControl<TextBlock>("StatusText")!;
-        this.FindControl<Button>("LaterButton")!.Click += (_, _) => Hide();
-        this.FindControl<Button>("SaveButton")!.Click += (_, _) => Save();
+        _connectButton = this.FindControl<Button>("ConnectButton")!;
+        _signupButton = this.FindControl<Button>("SignupButton")!;
 
-        BuildRows();
+        _connectButton.Click += (_, _) => _ = ConnectAsync();
+        _signupButton.Click += (_, _) => OpenSignup();
+        this.FindControl<Button>("LaterButton")!.Click += (_, _) => Hide();
+        _keyBox.KeyDown += OnKeyBoxKeyDown;
+
+        // No system chrome means no drag for free; the header strip stands in for the title bar.
+        this.FindControl<Border>("DragHandle")!.PointerPressed += (_, e) => BeginMoveDrag(e);
     }
 
     private void InitializeComponent() => AvaloniaXamlLoader.Load(this);
 
     public void ShowSetup()
     {
-        foreach (var (name, box) in _boxes)
-        {
-            // Never put an existing key back into a visible field. The point of showing the state
-            // is to say whether one is set, not to hand it back out.
-            box.Text = string.Empty;
-            box.Watermark = _keys.Has(name) ? "ya hay una clave guardada — escribe otra para cambiarla" : "pega aqui la clave";
-        }
-
-        _status.Text = string.Empty;
+        _keyBox.Text = string.Empty;
+        SetStatus(string.Empty, QuietBrush);
         Show();
         Activate();
+        _keyBox.Focus();
     }
 
-    private void BuildRows()
+    private void OnKeyBoxKeyDown(object? sender, KeyEventArgs e)
     {
-        var panel = this.FindControl<StackPanel>("ProvidersPanel")!;
-
-        foreach (var provider in _settings.Providers)
+        if (e.Key != Key.Enter)
         {
-            var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            header.Children.Add(new TextBlock
-            {
-                Classes = { "name" },
-                Text = provider.Name,
-                VerticalAlignment = VerticalAlignment.Center,
-            });
-
-            if (_keys.Has(provider.Name))
-            {
-                header.Children.Add(new TextBlock
-                {
-                    Classes = { "p" },
-                    Text = "· configurado",
-                    Foreground = OkBrush,
-                    VerticalAlignment = VerticalAlignment.Center,
-                });
-            }
-
-            var note = new TextBlock { Classes = { "p" }, Text = provider.SignupNote };
-
-            var box = new TextBox { Classes = { "key" } };
-            _boxes[provider.Name] = box;
-
-            var getButton = new Button { Classes = { "get" }, Content = "Obtener" };
-            var url = provider.SignupUrl;
-            getButton.Click += (_, _) => OpenInBrowser(url);
-            getButton.IsEnabled = url.Length > 0;
-
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 6, 0, 0) };
-            Grid.SetColumn(box, 0);
-            Grid.SetColumn(getButton, 1);
-            getButton.Margin = new Thickness(8, 0, 0, 0);
-            row.Children.Add(box);
-            row.Children.Add(getButton);
-
-            var stack = new StackPanel { Spacing = 2 };
-            stack.Children.Add(header);
-            stack.Children.Add(note);
-            stack.Children.Add(row);
-
-            panel.Children.Add(new Border
-            {
-                Background = CardBrush,
-                Padding = new Thickness(12, 10),
-                Child = stack,
-            });
-        }
-    }
-
-    private void Save()
-    {
-        var saved = 0;
-
-        foreach (var (name, box) in _boxes)
-        {
-            var value = (box.Text ?? string.Empty).Trim();
-            if (value.Length == 0)
-            {
-                continue;
-            }
-
-            _keys.Save(name, value);
-            box.Text = string.Empty;
-            saved++;
-        }
-
-        if (saved == 0)
-        {
-            _status.Text = "No pegaste ninguna clave.";
             return;
         }
 
-        _logger.LogInformation("Setup saved {Count} key(s)", saved);
-        Hide();
-        Configured?.Invoke();
+        e.Handled = true;
+        _ = ConnectAsync();
     }
 
-    private void OpenInBrowser(string url)
+    private async Task ConnectAsync()
     {
+        var candidate = (_keyBox.Text ?? string.Empty).Trim();
+
+        if (candidate.Length == 0)
+        {
+            SetStatus("Pega la clave primero.", ErrorBrush);
+            _keyBox.Focus();
+            return;
+        }
+
+        _checking?.Cancel();
+        var cts = new CancellationTokenSource();
+        _checking = cts;
+
+        SetBusy(true);
+        SetStatus("Comprobando la clave...", WorkingBrush);
+
+        AskResult result;
         try
         {
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            result = await _assistant.TryKeyAsync(_provider.Name, candidate, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Could not open {Url}", url);
-            _status.Text = "No pude abrir el navegador. Copia la direccion del ajuste signupUrl.";
+            _logger.LogWarning(ex, "The key check threw");
+            result = AskResult.Unreachable(ex.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(_checking, cts))
+            {
+                _checking = null;
+                SetBusy(false);
+            }
+        }
+
+        switch (result.Outcome)
+        {
+            case AskOutcome.Answered:
+                // Proven before it is stored, so nothing is ever saved that cannot answer.
+                _keys.Save(_provider.Name, candidate);
+                _keyBox.Text = string.Empty;
+                SetStatus(string.Empty, QuietBrush);
+                _logger.LogInformation("Connected to {Provider}", _provider.Name);
+                Hide();
+                Configured?.Invoke();
+                return;
+
+            case AskOutcome.Unreachable:
+                // Worth separating from a refusal: the key may be perfectly good and the network
+                // simply down, and telling someone their key is wrong when it is not sends them
+                // off to generate another one for no reason.
+                SetStatus("No pude contactar con Groq. Revisa la conexion y prueba otra vez.", ErrorBrush);
+                break;
+
+            default:
+                SetStatus("Groq rechazo esa clave. Copiala de nuevo desde la web y reintenta.", ErrorBrush);
+                break;
+        }
+
+        // Deliberately still open: the window's whole job is to end with a working key.
+        _keyBox.Focus();
+        _keyBox.SelectAll();
+    }
+
+    private void SetBusy(bool busy)
+    {
+        _connectButton.IsEnabled = !busy;
+        _keyBox.IsEnabled = !busy;
+        _connectButton.Content = busy ? "Comprobando" : "Conectar";
+    }
+
+    private void SetStatus(string text, IBrush brush)
+    {
+        _status.Text = text;
+        _status.Foreground = brush;
+    }
+
+    private void OpenSignup()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(_provider.SignupUrl) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not open {Url}", _provider.SignupUrl);
+            SetStatus($"Abre a mano: {_provider.SignupUrl}", ErrorBrush);
         }
     }
 }

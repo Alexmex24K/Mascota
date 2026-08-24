@@ -49,11 +49,24 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
     public async Task<AskResult> AskAsync(IReadOnlyList<ChatTurn> context, string prompt, CancellationToken token)
     {
         var apiKey = _keys.For(_settings.Name);
-        if (apiKey is null)
-        {
-            return AskResult.NotConfigured;
-        }
+        return apiKey is null
+            ? AskResult.NotConfigured
+            : await SendAsync(apiKey, context, prompt, token);
+    }
 
+    /// <summary>
+    /// Tries a key that has not been saved yet, by actually spending a request on it. The only
+    /// way to know a key works is to use it: the shape of a key proves nothing, and a typo, a
+    /// revoked key and a key for the wrong provider all look identical until the service answers.
+    /// One token is asked for, so the check costs as close to nothing as the quota allows.
+    /// </summary>
+    public Task<AskResult> TryKeyAsync(string candidateKey, CancellationToken token)
+    {
+        return SendAsync(candidateKey.Trim(), Array.Empty<ChatTurn>(), "ping", token);
+    }
+
+    private async Task<AskResult> SendAsync(string apiKey, IReadOnlyList<ChatTurn> context, string prompt, CancellationToken token)
+    {
         HttpResponseMessage response;
         string payload;
 

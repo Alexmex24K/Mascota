@@ -1,15 +1,15 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="DesktopPet.UI.AssistantSetupWindow"
-        Title="Configurar el asistente"
+        Title="Conectar el asistente"
         SystemDecorations="None"
         Background="#231237"
         CanResize="False"
         ShowInTaskbar="False"
         Topmost="True"
         WindowStartupLocation="CenterScreen"
-        Width="600"
-        Height="470">
+        Width="520"
+        Height="392">
     <Window.Styles>
         <Style Selector="TextBlock.h">
             <Setter Property="FontFamily" Value="Consolas" />
@@ -23,59 +23,63 @@
             <Setter Property="Foreground" Value="#a894be" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
-        <Style Selector="TextBlock.name">
-            <Setter Property="FontFamily" Value="Consolas" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Foreground" Value="#d6beeb" />
-        </Style>
-        <Style Selector="TextBox.key">
+        <Style Selector="TextBlock.step">
             <Setter Property="FontFamily" Value="Consolas" />
             <Setter Property="FontSize" Value="12" />
-            <Setter Property="Background" Value="#170e25" />
-            <Setter Property="Foreground" Value="#ece4f6" />
-            <Setter Property="CaretBrush" Value="#966ec8" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="8,6" />
-            <Setter Property="PasswordChar" Value="•" />
-        </Style>
-        <Style Selector="Button.get">
-            <Setter Property="Background" Value="#4a2d68" />
             <Setter Property="Foreground" Value="#d6beeb" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="0" />
-            <Setter Property="Padding" Value="10,6" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FontFamily" Value="Consolas" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
     </Window.Styles>
 
     <Border BorderBrush="#966ec8" BorderThickness="2">
         <DockPanel LastChildFill="True">
 
-            <Border DockPanel.Dock="Top" Background="#3a2252" Padding="14,12">
-                <StackPanel Spacing="6">
-                    <TextBlock Classes="h" Text="El pulpo necesita una clave para responder" />
-                    <TextBlock Classes="p"
-                               Text="La cuenta se crea en la web del proveedor, no aqui. Pulsa Obtener, registrate, y pega la clave que te den. Basta con uno; los demas quedan de reserva por si el primero falla." />
+            <!-- Arrastrable desde aqui: la ventana no tiene barra de titulo del sistema. -->
+            <Border Name="DragHandle" DockPanel.Dock="Top" Background="#3a2252" Padding="14,12" Cursor="SizeAll">
+                <StackPanel Spacing="5">
+                    <TextBlock Classes="h" Text="Conectar el asistente" />
+                    <TextBlock Classes="p" Text="Arrastra esta barra para mover la ventana." />
                 </StackPanel>
             </Border>
 
             <Border DockPanel.Dock="Bottom" Background="#3a2252" Padding="14,10">
                 <Grid ColumnDefinitions="*,Auto,Auto">
                     <TextBlock Grid.Column="0" Name="StatusText" Classes="p" VerticalAlignment="Center" Text="" />
-                    <Button Grid.Column="1" Name="LaterButton" Classes="get" Content="Ahora no" Margin="0,0,8,0" />
-                    <Button Grid.Column="2" Name="SaveButton" Content="Guardar"
+                    <Button Grid.Column="1" Name="LaterButton" Content="Ahora no"
+                            Background="#4a2d68" Foreground="#d6beeb" BorderThickness="0" CornerRadius="0"
+                            Padding="10,6" Margin="0,0,8,0" Cursor="Hand" FontFamily="Consolas" FontSize="12" />
+                    <Button Grid.Column="2" Name="ConnectButton" Content="Conectar"
                             Background="#966ec8" Foreground="White" BorderThickness="0" CornerRadius="0"
-                            Padding="18,6" Cursor="Hand" FontFamily="Consolas" FontSize="12" />
+                            Padding="20,6" Cursor="Hand" FontFamily="Consolas" FontSize="12" />
                 </Grid>
             </Border>
 
-            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                <StackPanel Name="ProvidersPanel" Margin="14" Spacing="12" />
-            </ScrollViewer>
+            <StackPanel Margin="16" Spacing="14">
 
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="step" Text="1 · Crea la cuenta en Groq" />
+                    <TextBlock Classes="p" Text="Solo pide un correo. Ni tarjeta, ni telefono. Y no entrena con lo que le envies." />
+                    <Button Name="SignupButton" Content="Abrir el registro de Groq"
+                            HorizontalAlignment="Left" Margin="0,4,0,0"
+                            Background="#4a2d68" Foreground="#d6beeb" BorderThickness="0" CornerRadius="0"
+                            Padding="12,7" Cursor="Hand" FontFamily="Consolas" FontSize="12" />
+                </StackPanel>
+
+                <Rectangle Height="1" Fill="#3a2252" />
+
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="step" Text="2 · Pega aqui la clave que te den" />
+                    <TextBlock Classes="p" Text="Empieza por gsk_ . Se guarda solo en este equipo, en un archivo que git ignora." />
+                    <TextBox Name="KeyBox"
+                             Margin="0,4,0,0"
+                             PasswordChar="•"
+                             Watermark="gsk_..."
+                             FontFamily="Consolas" FontSize="12"
+                             Background="#170e25" Foreground="#ece4f6"
+                             CaretBrush="#966ec8" BorderThickness="0" Padding="8,7" />
+                </StackPanel>
+
+            </StackPanel>
         </DockPanel>
     </Border>
 </Window>

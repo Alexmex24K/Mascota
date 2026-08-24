@@ -55,31 +55,20 @@ public sealed class AssistantSettings
     public int HistoryLimit { get; set; } = 200;
 
     /// <summary>Tried strictly in this order, each one skipped when it has no key.</summary>
+    /// <summary>
+    /// Tried strictly in this order, each one skipped when it has no key. Only Groq ships
+    /// configured: it is the one of the three that asks for nothing but an email and does not
+    /// train on what is sent to it. The chain still supports more — adding one is an entry here.
+    /// </summary>
     public AssistantProviderSettings[] Providers { get; set; } =
     {
-        new()
-        {
-            Name = "gemini",
-            BaseUrl = "https://generativelanguage.googleapis.com/v1beta/openai",
-            Model = "gemini-2.0-flash",
-            SignupUrl = "https://aistudio.google.com/apikey",
-            SignupNote = "Pide cuenta de Google. Entrena con lo que envies.",
-        },
         new()
         {
             Name = "groq",
             BaseUrl = "https://api.groq.com/openai/v1",
             Model = "llama-3.3-70b-versatile",
             SignupUrl = "https://console.groq.com/keys",
-            SignupNote = "Solo un correo. No entrena con tus datos.",
-        },
-        new()
-        {
-            Name = "mistral",
-            BaseUrl = "https://api.mistral.ai/v1",
-            Model = "mistral-small-latest",
-            SignupUrl = "https://console.mistral.ai/api-keys",
-            SignupNote = "Pide telefono verificado. Entrena salvo que lo desactives.",
+            SignupNote = "Solo pide un correo. No entrena con lo que le envies.",
         },
     };
 }

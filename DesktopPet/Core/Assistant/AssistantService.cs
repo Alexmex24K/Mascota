@@ -37,8 +37,12 @@ public sealed class AssistantService
         var configured = _providers.Where(p => p.IsConfigured).Select(p => p.Name).ToArray();
         if (configured.Length == 0)
         {
+            // Built from the configured list rather than hardcoded, so the advice cannot drift out
+            // of step with which providers actually exist.
+            var expected = string.Join(" / ", _providers.Select(p => $"{p.Name.ToUpperInvariant()}_API_KEY"));
             _logger.LogWarning(
-                "Assistant has no usable provider: no API keys found. Add them to Config/ai-keys.json or set GEMINI_API_KEY / GROQ_API_KEY / MISTRAL_API_KEY.");
+                "Assistant has no usable provider: no API key yet. Connect from the chat slot, or set {Expected}.",
+                expected.Length == 0 ? "an API key" : expected);
         }
         else
         {
@@ -47,6 +51,26 @@ public sealed class AssistantService
     }
 
     public ConversationStore History => _store;
+
+    /// <summary>The first provider in the configured order — the one the login window signs into.</summary>
+    public IAssistantProvider? Primary => _providers.Count > 0 ? _providers[0] : null;
+
+    /// <summary>
+    /// Checks a key against the live service before it is trusted, so a bad one is caught while
+    /// the user is still looking at the field they typed it into rather than surfacing later as
+    /// an unexplained failure in a bubble.
+    /// </summary>
+    public async Task<AskResult> TryKeyAsync(string providerName, string key, CancellationToken token)
+    {
+        var provider = _providers.FirstOrDefault(p => string.Equals(p.Name, providerName, StringComparison.OrdinalIgnoreCase));
+
+        if (provider is not OpenAiCompatibleProvider openAi)
+        {
+            return AskResult.Rejected("proveedor desconocido");
+        }
+
+        return await openAi.TryKeyAsync(key, token);
+    }
 
     /// <summary>True when at least one provider has a key, so the UI can say why nothing will happen.</summary>
     public bool IsUsable => _providers.Any(p => p.IsConfigured);
@@ -61,7 +85,7 @@ public sealed class AssistantService
 
         if (!IsUsable)
         {
-            return new AssistantAnswer(false, "Sin clave de API configurada. Ponla en Config/ai-keys.json.", null);
+            return new AssistantAnswer(false, "Todavia no me has conectado. Pulsa el bocadillo del cajon para hacerlo.", null);
         }
 
         var context = _store.RecentContext(_settings.ContextTurns, _settings.ContextCharBudget);

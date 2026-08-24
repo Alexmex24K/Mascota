@@ -168,6 +168,12 @@ public partial class AssistantBubbleWindow : Window
         }
 
         Reposition();
+
+        // Stand still while the answer is up. The bubble tracks the pet, so a wandering octopus
+        // drags the text across the screen underneath the reader — the same reason the now-playing
+        // bubble already does this. ResumeFromBubble puts back whatever it was doing.
+        _engine.Behaviour.PauseForBubble();
+
         _logger.LogDebug(
             "Showing an answer of {Chars} characters for {Hold:F1}s",
             body.Length,
@@ -337,6 +343,8 @@ public partial class AssistantBubbleWindow : Window
                         Win32WindowInterop.SetClickThrough(_hwnd, true);
                     }
 
+                    // Back to whatever it was up to before the question.
+                    _engine.Behaviour.ResumeFromBubble();
                     return;
                 }
 

@@ -55,8 +55,8 @@
     "contextCharBudget": 6000,
     "historyLimit": 200,
     "providers": [
-      { "name": "groq", "baseUrl": "https://api.groq.com/openai/v1", "model": "llama-3.3-70b-versatile",
-        "maxTokens": 700, "temperature": 0.7,
+      { "name": "groq", "baseUrl": "https://api.groq.com/openai/v1", "model": "openai/gpt-oss-120b",
+        "reasoningEffort": "low", "maxTokens": 700, "temperature": 0.7,
         "signupUrl": "https://console.groq.com/keys",
         "signupNote": "Solo pide un correo. No entrena con lo que le envies." }
     ]

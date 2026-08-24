@@ -13,8 +13,11 @@ public enum AskOutcome
     /// <summary>No key configured for this provider, so it was skipped without a request.</summary>
     NotConfigured,
 
-    /// <summary>Reached and understood, but it refused: quota exhausted, key rejected, model retired.</summary>
+    /// <summary>The key itself was refused: wrong, revoked, or out of quota. 401 or 403.</summary>
     Rejected,
+
+    /// <summary>Reached and authenticated, but the request was wrong — most often a model that no longer exists. Says nothing about the key.</summary>
+    BadRequest,
 
     /// <summary>Never heard from: timeout, DNS failure, connection refused, 5xx.</summary>
     Unreachable,
@@ -27,6 +30,8 @@ public sealed record AskResult(AskOutcome Outcome, string? Answer, string? Detai
     public static AskResult Answered(string answer) => new(AskOutcome.Answered, answer, null);
 
     public static AskResult Rejected(string detail) => new(AskOutcome.Rejected, null, detail);
+
+    public static AskResult BadRequest(string detail) => new(AskOutcome.BadRequest, null, detail);
 
     public static AskResult Unreachable(string detail) => new(AskOutcome.Unreachable, null, detail);
 }

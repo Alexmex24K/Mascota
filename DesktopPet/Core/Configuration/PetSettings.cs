@@ -66,7 +66,8 @@ public sealed class AssistantSettings
         {
             Name = "groq",
             BaseUrl = "https://api.groq.com/openai/v1",
-            Model = "llama-3.3-70b-versatile",
+            Model = "openai/gpt-oss-120b",
+            ReasoningEffort = "low",
             SignupUrl = "https://console.groq.com/keys",
             SignupNote = "Solo pide un correo. No entrena con lo que le envies.",
         },
@@ -89,6 +90,14 @@ public sealed class AssistantProviderSettings
 
     /// <summary>What signing up actually costs the user, shown next to the provider so the choice is informed rather than a name they have to go and research.</summary>
     public string SignupNote { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Sent as "reasoning_effort" when set, and omitted entirely when blank so providers that do
+    /// not know the parameter are not handed it. Groq's current models think before answering,
+    /// and left unchecked that thinking eats the whole token budget before a single word of the
+    /// reply is written — the answer comes back empty rather than wrong, which is worse.
+    /// </summary>
+    public string ReasoningEffort { get; set; } = string.Empty;
 
     public int MaxTokens { get; set; } = 700;
 

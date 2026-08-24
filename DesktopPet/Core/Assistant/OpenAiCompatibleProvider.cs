@@ -115,9 +115,20 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
                 var detail = $"HTTP {(int)response.StatusCode} {Summarise(body)}";
                 _logger.LogDebug("{Provider}: refused — {Detail}", Name, detail);
 
-                return response.StatusCode >= HttpStatusCode.InternalServerError
-                    ? AskResult.Unreachable(detail)
-                    : AskResult.Rejected(detail);
+                if (response.StatusCode >= HttpStatusCode.InternalServerError)
+                {
+                    return AskResult.Unreachable(detail);
+                }
+
+                // Only 401/403 actually say anything about the key. Everything else in the 4xx
+                // range is about the request — a retired model answers 404, and reporting that as
+                // "your key was rejected" sends the user off to generate a replacement for a key
+                // that was working perfectly, which is exactly what happened with
+                // llama-3.3-70b-versatile once Groq withdrew it.
+                var isAuthProblem = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
+                return isAuthProblem
+                    ? AskResult.Rejected(detail)
+                    : AskResult.BadRequest(detail);
             }
 
             var answer = ExtractAnswer(body);
@@ -127,7 +138,7 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
                 return AskResult.Rejected("empty answer");
             }
 
-            return AskResult.Answered(answer.Trim());
+            return AskResult.Answered(CleanUp(answer));
         }
     }
 
@@ -140,6 +151,11 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
             json.WriteString("model", _settings.Model);
             json.WriteNumber("max_tokens", _settings.MaxTokens);
             json.WriteNumber("temperature", _settings.Temperature);
+
+            if (!string.IsNullOrWhiteSpace(_settings.ReasoningEffort))
+            {
+                json.WriteString("reasoning_effort", _settings.ReasoningEffort);
+            }
 
             json.WriteStartArray("messages");
 
@@ -185,6 +201,25 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
         return first.TryGetProperty("message", out var message) && message.TryGetProperty("content", out var content)
             ? content.GetString()
             : null;
+    }
+
+    /// <summary>
+    /// Strips a leading chain-of-thought block. Well-behaved models put their reasoning in a
+    /// separate field that is simply never read here, but some emit it inline wrapped in think
+    /// tags, and that belongs nowhere near a speech bubble.
+    /// </summary>
+    private static string CleanUp(string answer)
+    {
+        const string open = "<think>";
+        const string close = "</think>";
+
+        var end = answer.IndexOf(close, StringComparison.OrdinalIgnoreCase);
+        if (answer.TrimStart().StartsWith(open, StringComparison.OrdinalIgnoreCase) && end >= 0)
+        {
+            answer = answer[(end + close.Length)..];
+        }
+
+        return answer.Trim();
     }
 
     /// <summary>Trims an error body down to something a log line can carry without becoming a wall of JSON.</summary>

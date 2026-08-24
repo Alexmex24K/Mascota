@@ -167,6 +167,12 @@ public partial class AssistantSetupWindow : Window
                 SetStatus("No pude contactar con Groq. Revisa la conexion y prueba otra vez.", ErrorBrush);
                 break;
 
+            case AskOutcome.BadRequest:
+                // The key is fine; the app asked for something Groq will not serve. Saying "bad
+                // key" here would be a lie that costs the user a trip to generate a new one.
+                SetStatus("La clave sirve, pero el modelo configurado no responde. Revisa assistant.providers en settings.json.", ErrorBrush);
+                break;
+
             default:
                 SetStatus("Groq rechazo esa clave. Copiala de nuevo desde la web y reintenta.", ErrorBrush);
                 break;

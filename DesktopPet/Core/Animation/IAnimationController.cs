@@ -42,5 +42,12 @@ public interface IAnimationController
     /// </summary>
     void PlayAuthoritative(string clipName);
 
+    /// <summary>
+    /// Immediately switches to a clip already at its finished, held-last-frame state — for
+    /// resuming a non-looping clip's end pose without replaying its whole playback (e.g. going
+    /// back to "fully submerged" after a HidePeek interlude, instead of re-playing the descent).
+    /// </summary>
+    void PlayAuthoritativeAtEnd(string clipName);
+
     void Update(double deltaSeconds);
 }

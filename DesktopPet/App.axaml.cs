@@ -1,7 +1,11 @@
 using System;
+using System.IO;
+using System.Net.Http;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 using DesktopPet.Core.Animation;
 using DesktopPet.Core.Audio;
 using DesktopPet.Core.Behaviour;
@@ -12,6 +16,7 @@ using DesktopPet.Core.Particles;
 using DesktopPet.Core.Physics;
 using DesktopPet.Core.StateMachine;
 using DesktopPet.Core.StateMachine.States;
+using DesktopPet.Helpers;
 using DesktopPet.Services;
 using DesktopPet.UI;
 using Microsoft.Extensions.DependencyInjection;
@@ -55,14 +60,62 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = _serviceProvider.GetRequiredService<MainWindow>();
+            var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
+            desktop.MainWindow = mainWindow;
 
             // A second, independent always-on-top window for the "now playing" bubble — shown
             // and hidden on its own schedule, never the app's main window.
             _serviceProvider.GetRequiredService<MusicBubbleWindow>().Show();
+
+            SetupTrayIcon(mainWindow);
+            SetupFunctionsDrawer();
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>
+    /// The pet window and the music bubble window are both intentionally hidden from
+    /// Alt+Tab and the taskbar (see Win32WindowInterop.HideFromAltTab), which also drops
+    /// them out of Task Manager's "Apps" list. The tray icon is the one always-visible,
+    /// always-reachable place left to quit the app.
+    /// </summary>
+    private void SetupTrayIcon(MainWindow mainWindow)
+    {
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Sprites", "tray_icon.ico");
+        var exitItem = new NativeMenuItem(SystemLanguage.ExitLabel);
+        exitItem.Click += (_, _) => mainWindow.RequestExit();
+
+        var trayIcon = new TrayIcon
+        {
+            Icon = new WindowIcon(iconPath),
+            ToolTipText = "DesktopPet",
+            Menu = new NativeMenu { Items = { exitItem } },
+            IsVisible = true,
+        };
+
+        TrayIcon.SetIcons(this, new TrayIcons { trayIcon });
+    }
+
+    /// <summary>
+    /// A third always-on-top window, hanging off-screen above the top edge until the cursor
+    /// taps top-center twice (<see cref="ITopEdgeGestureWatcher"/>) slides it down — same
+    /// "always open at the OS level, animate content/position instead of Show()/Hide()"
+    /// approach as the tray icon's sibling windows.
+    /// </summary>
+    private void SetupFunctionsDrawer()
+    {
+        var drawer = _serviceProvider!.GetRequiredService<FunctionsDrawerWindow>();
+        drawer.Show();
+
+        var gestureWatcher = _serviceProvider!.GetRequiredService<ITopEdgeGestureWatcher>();
+
+        // Both of these arrive on the hook's own thread (deliberately — see the watcher), so the
+        // drawer work has to be handed back to the UI thread rather than run in place.
+        gestureWatcher.DoubleTappedTopEdge += () => Dispatcher.UIThread.Post(drawer.Toggle);
+        gestureWatcher.LeftButtonPressed += (x, y) =>
+            Dispatcher.UIThread.Post(() => drawer.NotifyGlobalClick(x, y));
+        gestureWatcher.Start();
     }
 
     private void ConfigureServices(ServiceCollection services)
@@ -102,6 +155,7 @@ public partial class App : Application
         services.AddSingleton<IParticleSystem, ParticleSystem>();
         services.AddSingleton<IAudioService, NullAudioService>();
         services.AddSingleton<ICursorTracker, Win32CursorTracker>();
+        services.AddSingleton<ITopEdgeGestureWatcher, Win32TopEdgeGestureWatcher>();
 
         // State machine
         services.AddSingleton<IPetState, IdleState>();
@@ -111,7 +165,9 @@ public partial class App : Application
         services.AddSingleton<IPetState, JumpingState>();
         services.AddSingleton<IPetState, DivingState>();
         services.AddSingleton<IPetState, EmergingState>();
+        services.AddSingleton<IPetState, HidingState>();
         services.AddSingleton<IPetState, SleepingState>();
+        services.AddSingleton<IPetState, GoingHomeState>();
 
         services.AddSingleton(sp => new PetContext
         {
@@ -133,8 +189,26 @@ public partial class App : Application
 
         services.AddSingleton<MainWindow>();
 
-        // Now-playing bubble
+        // Now-playing bubble. The HttpClient is deliberately a singleton with a long-lived
+        // connection pool: the handshake to each catalogue is by far the biggest cost in a
+        // lookup (354ms cold against 40ms warm), so it should be paid once per session rather
+        // than once per track.
+        services.AddSingleton(_ => new HttpClient(new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+        })
+        {
+            DefaultRequestHeaders = { { "User-Agent", "DesktopPet/1.0 (+desktop pet now-playing bubble)" } },
+        });
+
+        services.AddSingleton<IAlbumArtProvider, DeezerArtProvider>();
+        services.AddSingleton<IAlbumArtProvider, ITunesArtProvider>();
+        services.AddSingleton<AlbumArtLookup>();
+
         services.AddSingleton<IMediaInfoService, SystemMediaWatcher>();
         services.AddSingleton<MusicBubbleWindow>();
+
+        // Functions drawer
+        services.AddSingleton<FunctionsDrawerWindow>();
     }
 }

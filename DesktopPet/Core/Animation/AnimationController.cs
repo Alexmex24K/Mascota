@@ -75,6 +75,21 @@ public sealed class AnimationController : IAnimationController
         _logger.LogDebug("Animation started: {Clip}", clip.Name);
     }
 
+    public void PlayAuthoritativeAtEnd(string clipName)
+    {
+        var clip = _atlas.GetClip(clipName);
+        _queuedClip = null;
+
+        _current = clip;
+        _frameIndex = Math.Max(0, clip.FrameRects.Count - 1);
+        _elapsed = clip.FrameDurationSeconds * clip.FrameRects.Count;
+        _finished = true;
+        // Already "done" by construction — not a real completion event, so don't raise it.
+        _completionRaised = true;
+
+        _logger.LogDebug("Animation jumped to end: {Clip}", clip.Name);
+    }
+
     public void Update(double deltaSeconds)
     {
         if (_current is null)

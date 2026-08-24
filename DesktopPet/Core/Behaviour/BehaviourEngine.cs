@@ -12,10 +12,9 @@ namespace DesktopPet.Core.Behaviour;
 /// The autonomous decision-maker: picks the next action from a weighted,
 /// cooldown-gated table whenever the current one finishes, forces sleep on
 /// prolonged mouse inactivity, and — taking priority over both — makes the
-/// pet actively flee the cursor once it gets close, freezing in place once
-/// the cursor is close enough that fleeing wouldn't help (the corresponding
-/// "hide" visual swap itself lives in <see cref="UI.PetCanvas"/>, since
-/// it's a hard sprite switch, not a state).
+/// pet actively flee the cursor once it gets close, force-transitioning to
+/// <see cref="PetStateId.Hiding"/> once the cursor is close enough (inside
+/// the fixed hitbox) that fleeing wouldn't help.
 /// </summary>
 public sealed class BehaviourEngine : IBehaviourEngine
 {
@@ -32,6 +31,24 @@ public sealed class BehaviourEngine : IBehaviourEngine
     private const double HidePeekMaxCooldownSeconds = 6.0;
     private const double HidePeekMinDurationSeconds = 1.2;
     private const double HidePeekMaxDurationSeconds = 2.5;
+
+    /// <summary>
+    /// How long it will sit perfectly still with the cursor parked on top before giving up on
+    /// waiting it out and creeping away instead. Counts real time hidden, not motionless-cursor
+    /// time like the peek does — being jostled is more reason to leave, not less.
+    /// </summary>
+    private const double HideSneakDelaySeconds = 4.0;
+
+    /// <summary>Fraction of walk speed used while submerged and slipping away. It's sneaking, not bolting.</summary>
+    private const double HideSneakSpeedFactor = 0.4;
+
+    /// <summary>
+    /// How long the real cursor must sit perfectly still before it stops counting as a threat at
+    /// all. An abandoned pointer is furniture, not a hand: without this, one left parked on the
+    /// pet's route pins it there for as long as the machine is on. Well under the sleep timer, so
+    /// a forgotten cursor becomes scenery long before the pet nods off beside it.
+    /// </summary>
+    private const double CursorIgnoredAfterIdleSeconds = 5.0;
 
     /// <summary>How close to a wall counts as "already touching it" when deciding whether flee is boxed in.</summary>
     private const double EdgeEpsilon = 2.0;
@@ -53,6 +70,12 @@ public sealed class BehaviourEngine : IBehaviourEngine
     private double _hidePeekCooldownSeconds = HidePeekMinCooldownSeconds;
     private double _hidePeekRemainingSeconds;
 
+    /// <summary>Unbroken seconds spent submerged under the cursor, counting toward <see cref="HideSneakDelaySeconds"/>.</summary>
+    private double _hiddenSeconds;
+
+    /// <summary>True once it has stopped waiting the cursor out and started creeping clear of it.</summary>
+    private bool _isSneakingAway;
+
     /// <summary>True while frozen in place for the now-playing bubble, waiting to resume <see cref="_resumeStateId"/>.</summary>
     private bool _pausedForBubble;
     private PetStateId? _resumeStateId;
@@ -72,6 +95,15 @@ public sealed class BehaviourEngine : IBehaviourEngine
     public void Update(double deltaSeconds)
     {
         _cooldowns.Tick(deltaSeconds);
+
+        // A trip to the house outranks everything this engine does — not the sleep timer, not
+        // fleeing the cursor, not the weighted table. It's a user instruction rather than a mood,
+        // and MainWindow is the only thing that ends it.
+        if (_stateMachine.CurrentStateId == PetStateId.GoingHome)
+        {
+            _reactingToProximity = false;
+            return;
+        }
 
         var context = _stateMachine.Context;
         var inactivityThreshold = _config.Settings.InactivitySleepSeconds;
@@ -97,6 +129,16 @@ public sealed class BehaviourEngine : IBehaviourEngine
         }
 
         var cursor = context.Cursor;
+
+        // Once the pointer has gone still long enough, blank out its proximity flags rather than
+        // special-casing each reaction: from here down the whole engine — flee, hide, cornered,
+        // the sneak's "am I clear yet" test — simply sees a cursor that isn't nearby, and the
+        // existing exits unwind on their own. Any real movement restores it on the very next tick.
+        if (context.CursorIdleSeconds >= CursorIgnoredAfterIdleSeconds)
+        {
+            cursor = cursor with { IsWithinFleeRange = false, IsWithinHideRange = false };
+        }
+
         var isHidingNow = cursor.IsWithinHideRange;
 
         // Committed maneuvers — a jump/dive already has its landing direction and speed set
@@ -112,26 +154,49 @@ public sealed class BehaviourEngine : IBehaviourEngine
             return;
         }
 
-        if (_wasHiding && !isHidingNow)
+        // Once it has committed to slipping out from under the cursor it stays submerged until
+        // it is genuinely clear, not merely outside the hitbox — otherwise the cursor need only
+        // follow it a few pixels to make it surface again, and the escape could never finish.
+        // Gated on actually being in Hiding so the claim dies with the state if anything else
+        // (sleep, the house, the bubble) takes over in the meantime.
+        var isCurrentlyHiding = _stateMachine.CurrentStateId == PetStateId.Hiding;
+        var stayHidden = isHidingNow || (isCurrentlyHiding && _isSneakingAway && cursor.IsWithinFleeRange);
+
+        if (_wasHiding && !stayHidden)
         {
-            // The cursor just backed off enough to stop hiding — play the emerge clip once
-            // before handing control back to whatever's next (flee-continue or idle/walk).
+            // Out of reach at last — play the emerge clip once before handing control back to
+            // whatever's next (flee-continue or idle/walk).
             _wasHiding = false;
             _reactingToProximity = false;
             _hidePeekRemainingSeconds = 0;
+            _hiddenSeconds = 0;
+            _isSneakingAway = false;
+
+            // The sneak is the only thing here that leaves a standing velocity behind, and
+            // neither Emerging nor the ambient states it hands off to ever clear one — without
+            // this the pet keeps gliding at creep speed indefinitely after surfacing.
+            context.Body.DesiredVelocityX = 0;
+
             _stateMachine.ForceTransition(PetStateId.Emerging);
-            _logger.LogDebug("Cursor backed off — emerging");
+            _logger.LogDebug("Clear of the cursor — emerging");
             return;
         }
 
-        _wasHiding = isHidingNow;
+        _wasHiding = stayHidden;
 
-        if (isHidingNow)
+        if (stayHidden)
         {
-            // Too close to outrun — stop dead and let the render layer swap to the hidden sprite.
-            context.Body.DesiredVelocityX = 0;
             _reactingToProximity = true;
-            UpdateHidePeek(context, deltaSeconds);
+
+            if (!isCurrentlyHiding)
+            {
+                _stateMachine.ForceTransition(PetStateId.Hiding, new StateParameters { Duration = double.MaxValue });
+                _hiddenSeconds = 0;
+                _isSneakingAway = false;
+                _logger.LogDebug("Cursor on top of it — hiding");
+            }
+
+            UpdateHiddenEscape(context, cursor, deltaSeconds);
             return;
         }
 
@@ -281,21 +346,75 @@ public sealed class BehaviourEngine : IBehaviourEngine
     }
 
     /// <summary>
-    /// While already hiding, occasionally swaps the depth-indexed submerge frame for the
-    /// "peek" pose instead — but only once the cursor has sat still for a while, and never
-    /// blended with it, just an alternating hard either/or exactly like flee vs. hide itself.
+    /// Everything the pet does while submerged with the cursor on top of it. It sits perfectly
+    /// still at first, on the theory that whatever is up there will lose interest — and once
+    /// <see cref="HideSneakDelaySeconds"/> proves otherwise, it starts creeping out from under it
+    /// instead, still submerged, stopping every so often to surface just far enough to look back
+    /// at what is chasing it. Movement and peeking deliberately never overlap: a peek that slid
+    /// sideways would read as drifting rather than as stopping to check.
     /// </summary>
-    private void UpdateHidePeek(PetContext context, double deltaSeconds)
+    private void UpdateHiddenEscape(PetContext context, CursorSnapshot cursor, double deltaSeconds)
+    {
+        _hiddenSeconds += deltaSeconds;
+
+        if (!_isSneakingAway && _hiddenSeconds >= HideSneakDelaySeconds)
+        {
+            _isSneakingAway = true;
+            _logger.LogDebug("Camped on for {Seconds:0.0}s — creeping out from under the cursor", _hiddenSeconds);
+        }
+
+        UpdateHidePeek(context, cursor, deltaSeconds);
+
+        if (!_isSneakingAway || _hidePeekRemainingSeconds > 0)
+        {
+            // Either still waiting it out, or currently surfaced looking back — both stand still.
+            context.Body.DesiredVelocityX = 0;
+            return;
+        }
+
+        var direction = context.Body.X >= cursor.X ? 1 : -1;
+
+        if (IsAtEdge(context, direction))
+        {
+            // Pinned against the wall it would have to escape through. Sitting tight beats
+            // letting the wall bounce flip it back underneath the cursor.
+            context.Body.DesiredVelocityX = 0;
+            return;
+        }
+
+        context.Body.FacingDirection = direction;
+        context.Body.DesiredVelocityX = direction * context.Settings.WalkSpeed * HideSneakSpeedFactor;
+    }
+
+    /// <summary>
+    /// While already hiding, occasionally swaps the animation controller's active clip from the
+    /// held "Submerge" end frame to "HidePeek" instead — but only once the cursor has sat still
+    /// for a while, and always a hard either/or, never blended, exactly like flee vs. hide itself.
+    /// The peek turns to face the cursor, since the whole point of surfacing is to check on it.
+    /// Jumps straight back to Submerge's held last frame when the peek ends (or the cursor moves
+    /// again mid-peek) rather than replaying the whole submerge descent.
+    /// </summary>
+    private void UpdateHidePeek(PetContext context, CursorSnapshot cursor, double deltaSeconds)
     {
         if (context.CursorIdleSeconds < HidePeekIdleThresholdSeconds)
         {
-            _hidePeekRemainingSeconds = 0;
+            if (_hidePeekRemainingSeconds > 0)
+            {
+                _hidePeekRemainingSeconds = 0;
+                context.Animation.PlayAuthoritativeAtEnd("Submerge");
+            }
+
             return;
         }
 
         if (_hidePeekRemainingSeconds > 0)
         {
             _hidePeekRemainingSeconds -= deltaSeconds;
+            if (_hidePeekRemainingSeconds <= 0)
+            {
+                context.Animation.PlayAuthoritativeAtEnd("Submerge");
+            }
+
             return;
         }
 
@@ -304,7 +423,9 @@ public sealed class BehaviourEngine : IBehaviourEngine
         {
             _hidePeekRemainingSeconds = HidePeekMinDurationSeconds + _random.NextDouble() * (HidePeekMaxDurationSeconds - HidePeekMinDurationSeconds);
             _hidePeekCooldownSeconds = HidePeekMinCooldownSeconds + _random.NextDouble() * (HidePeekMaxCooldownSeconds - HidePeekMinCooldownSeconds);
-            _logger.LogDebug("Hide-peek: showing peek pose for {Duration:0.0}s", _hidePeekRemainingSeconds);
+            context.Body.FacingDirection = cursor.X >= context.Body.X ? 1 : -1;
+            context.Animation.PlayAuthoritative("HidePeek");
+            _logger.LogDebug("Hide-peek: looking back at the cursor for {Duration:0.0}s", _hidePeekRemainingSeconds);
         }
     }
 

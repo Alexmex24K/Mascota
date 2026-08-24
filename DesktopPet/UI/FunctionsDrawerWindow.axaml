@@ -1,0 +1,53 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="DesktopPet.UI.FunctionsDrawerWindow"
+        Title="DesktopPet Functions"
+        SystemDecorations="None"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        CanResize="False"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="Manual"
+        SizeToContent="Manual"
+        Width="72"
+        Height="60">
+    <Panel Name="DrawerHost">
+        <Button Name="HouseButton"
+                Width="40" Height="40"
+                Margin="0,4,0,0"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Background="Transparent"
+                BorderThickness="0"
+                Padding="0"
+                Cursor="Hand">
+            <Button.Flyout>
+                <Flyout Placement="Bottom" ShowMode="Transient">
+                    <StackPanel Width="150" Spacing="1" Background="#231237">
+                        <StackPanel Name="SendAwayPanel" Spacing="1">
+                            <Button Name="Preset1Button" Content="30 min" HorizontalContentAlignment="Left" HorizontalAlignment="Stretch"
+                                    Background="#3a2252" Foreground="White" BorderThickness="0" CornerRadius="0" Padding="10,6" />
+                            <Button Name="Preset2Button" Content="2 h" HorizontalContentAlignment="Left" HorizontalAlignment="Stretch"
+                                    Background="#3a2252" Foreground="White" BorderThickness="0" CornerRadius="0" Padding="10,6" />
+                            <Button Name="CustomButton" Content="Personalizado..." HorizontalContentAlignment="Left" HorizontalAlignment="Stretch"
+                                    Background="#3a2252" Foreground="White" BorderThickness="0" CornerRadius="0" Padding="10,6" />
+                            <StackPanel Name="CustomInputPanel" Orientation="Horizontal" IsVisible="False"
+                                        Background="#231237" Spacing="4" Margin="10,4">
+                                <NumericUpDown Name="CustomMinutesInput" Width="90" Minimum="1" Maximum="1440" Value="15"
+                                               FormatString="0" ShowButtonSpinner="True" Background="#3a2252" Foreground="White" BorderThickness="0" />
+                                <Button Name="CustomConfirmButton" Content="OK" Background="#966ec8" Foreground="White" BorderThickness="0" CornerRadius="0" Padding="8,4" />
+                            </StackPanel>
+                            <Rectangle Height="1" Fill="#966ec8" Margin="0,2" />
+                            <Button Name="IndefiniteButton" Content="Hasta que la saques" HorizontalContentAlignment="Left" HorizontalAlignment="Stretch"
+                                    Background="#3a2252" Foreground="White" BorderThickness="0" CornerRadius="0" Padding="10,6" />
+                        </StackPanel>
+                        <Button Name="ReturnButton" Content="Sacar de la casa" HorizontalContentAlignment="Left" HorizontalAlignment="Stretch"
+                                IsVisible="False"
+                                Background="#3a2252" Foreground="White" BorderThickness="0" CornerRadius="0" Padding="10,6" />
+                    </StackPanel>
+                </Flyout>
+            </Button.Flyout>
+        </Button>
+    </Panel>
+</Window>

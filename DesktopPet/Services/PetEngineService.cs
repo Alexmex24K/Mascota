@@ -42,6 +42,16 @@ public sealed class PetEngineService
     /// <summary>Pixels of cursor movement below which the mouse is considered "still" for the inactivity timer, to absorb sensor jitter.</summary>
     private const double CursorStillThreshold = 1.5;
 
+    /// <summary>
+    /// Half-width/half-height of the fixed hide hitbox, in on-screen pixels — the Idle clip's
+    /// own frame size at the current sprite scale, computed once at startup rather than off
+    /// whatever clip happens to be playing, so the box never changes shape while hiding/diving
+    /// shrink or hide the visible sprite. Constant for the app's whole lifetime (sprite scale
+    /// and the Idle clip's frame size are both fixed at load time).
+    /// </summary>
+    private readonly double _hideBoxHalfWidth;
+    private readonly double _hideBoxHalfHeight;
+
     public PetEngineService(
         PhysicsBody body,
         IAnimationController animation,
@@ -53,6 +63,7 @@ public sealed class PetEngineService
         IScreenBoundsProvider boundsProvider,
         IConfigurationService config,
         LivingMotionAnimator livingMotion,
+        SpriteAtlas atlas,
         ILogger<PetEngineService> logger)
     {
         Body = body;
@@ -67,6 +78,11 @@ public sealed class PetEngineService
         _config = config;
         _livingMotion = livingMotion;
         _logger = logger;
+
+        var idleFrame = atlas.GetClip("Idle").FrameRects[0];
+        var scale = config.Settings.SpriteScale;
+        _hideBoxHalfWidth = idleFrame.Width * scale / 2.0;
+        _hideBoxHalfHeight = idleFrame.Height * scale / 2.0;
     }
 
     public void Initialize(double startX, double startY)
@@ -94,7 +110,13 @@ public sealed class PetEngineService
         var dx = cursorX - Body.X;
         var dy = cursorY - anchorY;
         var distance = Math.Sqrt(dx * dx + dy * dy);
-        StateMachine.Context.Cursor = new CursorSnapshot(cursorX, cursorY, distance, distance <= settings.FleeDistance, distance <= settings.HideDistance);
+
+        // Hiding uses a fixed rectangular hitbox (the Idle sprite's own footprint) instead of a
+        // radius, so it never changes shape as the visible sprite shrinks/hides during Hiding or
+        // Diving — flee keeps its wider circular radius, since it needs to notice the cursor
+        // approaching from any direction well before it reaches the body.
+        var isWithinHideRange = Math.Abs(dx) <= _hideBoxHalfWidth && Math.Abs(dy) <= _hideBoxHalfHeight;
+        StateMachine.Context.Cursor = new CursorSnapshot(cursorX, cursorY, distance, distance <= settings.FleeDistance, isWithinHideRange);
 
         if (_lastCursorPos is { } last && Math.Abs(cursorX - last.X) < CursorStillThreshold && Math.Abs(cursorY - last.Y) < CursorStillThreshold)
         {

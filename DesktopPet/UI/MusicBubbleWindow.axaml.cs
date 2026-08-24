@@ -42,6 +42,9 @@ public partial class MusicBubbleWindow : Window
     private double _elapsed;
     private bool _started;
 
+    /// <summary>Title of whatever the bubble is currently showing, so late artwork for a track the user already skipped past is discarded.</summary>
+    private string? _shownTitle;
+
     public MusicBubbleWindow(PetEngineService engine, IMediaInfoService mediaService, IConfigurationService config, ILogger<MusicBubbleWindow> logger)
     {
         _engine = engine;
@@ -69,6 +72,7 @@ public partial class MusicBubbleWindow : Window
         if (_hwnd != IntPtr.Zero)
         {
             Win32WindowInterop.EnsureLayered(_hwnd);
+            Win32WindowInterop.HideFromAltTab(_hwnd);
             Win32WindowInterop.SetClickThrough(_hwnd, true);
         }
 
@@ -84,6 +88,7 @@ public partial class MusicBubbleWindow : Window
 
         _started = true;
         _mediaService.TrackChanged += OnTrackChanged;
+        _mediaService.ArtArrived += OnArtArrived;
         _ = _mediaService.StartAsync();
     }
 
@@ -93,10 +98,41 @@ public partial class MusicBubbleWindow : Window
         Dispatcher.UIThread.Post(() => ShowTrack(track));
     }
 
+    private void OnArtArrived(MediaTrackInfo track)
+    {
+        Dispatcher.UIThread.Post(() => ApplyLateArt(track));
+    }
+
+    /// <summary>
+    /// Fills in artwork that showed up after the bubble was already on screen. Pointedly does not
+    /// touch <see cref="_state"/> or <see cref="_elapsed"/>: routing this through
+    /// <see cref="ShowTrack"/> would restart the grow-from-the-pet animation partway through the
+    /// bubble's life, which reads as a glitch rather than as the picture loading.
+    /// </summary>
+    private void ApplyLateArt(MediaTrackInfo track)
+    {
+        if (_state == BubbleState.Hidden || track.Thumbnail is null)
+        {
+            // Already gone. Re-showing the bubble for a picture the user has stopped looking at
+            // would be more intrusive than simply missing it this once.
+            return;
+        }
+
+        if (!string.Equals(track.Title, _shownTitle, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _canvas.SetArt(track.Thumbnail);
+        _canvas.InvalidateVisual();
+        _logger.LogDebug("Filled in late artwork for {Title}", track.Title);
+    }
+
     private void ShowTrack(MediaTrackInfo track)
     {
         _canvas.SetTrack(track);
         ResizeToFitContent(track);
+        _shownTitle = track.Title;
 
         _state = BubbleState.Emerging;
         _elapsed = 0;
@@ -180,26 +216,52 @@ public partial class MusicBubbleWindow : Window
     }
 
     /// <summary>
-    /// Grows the window tall enough for every wrapped line of every field to fit fully —
-    /// never trimmed — rather than living with a fixed size that clips long titles/artists/
-    /// albums. Width stays fixed; only height (and so vertical position, tail-anchored) changes.
+    /// Sizes the window to fit the content horizontally only: width grows (floored at
+    /// <c>musicBubble.width</c>) to whatever the longest field needs on one single, never-wrapped
+    /// line — a fixed width wasted most of the bubble on short titles/artists, while wrapping
+    /// risked cutting long ones across lines. Height is not content-driven at all: it's just
+    /// whichever is taller, the album art or the (at most) three fixed-height text lines, so the
+    /// bubble only ever grows sideways as metadata gets longer, never taller.
     /// </summary>
     private void ResizeToFitContent(MediaTrackInfo track)
     {
         var bubble = _settings.MusicBubble;
-        var textLeft = MusicBubbleCanvas.ContentMargin + bubble.ArtSize + MusicBubbleCanvas.ArtTextGap;
-        var textWidth = Math.Max(10, Width - MusicBubbleCanvas.ContentMargin - textLeft);
 
-        var contentHeight = Math.Max(bubble.ArtSize, MusicBubbleCanvas.MeasureContentHeight(track, textWidth));
-        var bodyHeight = contentHeight + MusicBubbleCanvas.ContentMargin * 2;
-        Height = bodyHeight / MusicBubbleCanvas.BodyHeightRatio;
+        // Both axes are snapped to whole pixels before anything is derived from them: the frame
+        // bands are sized by rounding source-pixel heights against this width, so a fractional
+        // width (or a fractional content height carried through from text measurement) reopens
+        // the same sub-pixel gap between the window's size and the bands' real extents that
+        // GetFixedChromeHeight's matched rounding exists to close.
+        Width = Math.Ceiling(MusicBubbleCanvas.ComputeBubbleWidth(track, bubble.ArtSize, bubble.Width));
+
+        var contentHeight = Math.Ceiling(Math.Max(bubble.ArtSize, MusicBubbleCanvas.MeasureContentHeight(track)));
+        var innerHeight = contentHeight + MusicBubbleCanvas.ContentMargin * 2;
+        Height = innerHeight + MusicBubbleCanvas.GetFixedChromeHeight(Width);
     }
 
+    /// <summary>
+    /// Centers the bubble over the pet, but clamps X to the current monitor's working area so
+    /// the box itself never runs off-screen (and its text/art with it) when the pet is near a
+    /// side wall. The gap this clamping opens up between the window's own center and the pet's
+    /// real X is handed to the canvas as <see cref="MusicBubbleCanvas.TailOffsetX"/>, so the tail
+    /// still points at the pet by sliding within the bubble instead of the whole box staying
+    /// centered on a spot the pet isn't at.
+    /// </summary>
     private void Reposition()
     {
+        var bounds = _engine.CurrentBounds;
         var anchorX = _engine.Body.X;
-        var anchorY = _engine.CurrentBounds.GroundY - _settings.MusicBubble.AnchorHeightAboveGround;
-        Position = new PixelPoint((int)(anchorX - Width / 2.0), (int)(anchorY - Height));
+        var anchorY = bounds.GroundY - _settings.MusicBubble.AnchorHeightAboveGround;
+
+        var x = anchorX - Width / 2.0;
+        var maxX = bounds.Right - Width;
+        if (maxX >= bounds.Left)
+        {
+            x = Math.Clamp(x, bounds.Left, maxX);
+        }
+
+        _canvas.TailOffsetX = anchorX - (x + Width / 2.0);
+        Position = new PixelPoint((int)x, (int)(anchorY - Height));
     }
 
     private static double Smoothstep(double t) => t * t * (3 - 2 * t);

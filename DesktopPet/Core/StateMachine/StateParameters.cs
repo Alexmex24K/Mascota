@@ -13,4 +13,10 @@ public sealed class StateParameters
 
     /// <summary>-1 = left, 0 = keep current facing, 1 = right.</summary>
     public int Direction { get; init; }
+
+    /// <summary>Screen X to head for, when the state travels to a specific place rather than in a direction (<see cref="States.GoingHomeState"/>).</summary>
+    public double TargetX { get; init; }
+
+    /// <summary>Screen Y (of the feet) to head for, paired with <see cref="TargetX"/>.</summary>
+    public double TargetY { get; init; }
 }

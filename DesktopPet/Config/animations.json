@@ -3,7 +3,7 @@
   "frameWidth": 32,
   "frameHeight": 32,
   "columns": 7,
-  "rows": 6,
+  "rows": 7,
   "animations": {
     "Idle":     { "row": 0, "startColumn": 0, "frameCount": 4, "fps": 4,   "loop": true,  "priority": 0,  "bottomPadding": 10 },
     "IdleAlt":  { "row": 1, "startColumn": 0, "frameCount": 4, "fps": 4,   "loop": true,  "priority": 0,  "bottomPadding": 10 },
@@ -11,16 +11,21 @@
 
     "Emerge":   { "row": 3, "startColumn": 0, "frameCount": 6, "fps": 7,   "loop": false, "priority": 55, "bottomPadding": 10 },
 
-    // Same source row as Emerge — just its two lowest, eyes-not-visible frames, as a slow breathing bob.
-    "Sleep":    { "row": 3, "startColumn": 2, "frameCount": 2, "fps": 1.5, "loop": true,  "priority": 60, "bottomPadding": 10 },
+    // Row 6 — the walk-cycle-with-hop/squash-frames row from Octopus Sprite Sheet.png that
+    // nothing else uses (see README). Falling asleep plays its full 6 frames once (settling
+    // down), then SleepingState switches to SleepLoop for the ongoing bob once it finishes.
+    "Sleep":     { "row": 6, "startColumn": 0, "frameCount": 6, "fps": 1.5, "loop": false, "priority": 60, "bottomPadding": 10 },
+    "SleepLoop": { "row": 6, "startColumn": 3, "frameCount": 3, "fps": 1.5, "loop": true,  "priority": 60, "bottomPadding": 10 },
 
-    // Not played through the normal clip system — PetCanvas draws this instead of Submerge,
-    // whole-frame only, while already hiding and the cursor has sat still for a while.
+    // A brief look around, played over the held last frame of Submerge when the cursor has been
+    // parked on top of the pet long enough that staying perfectly still reads as dead.
     "HidePeek": { "row": 4, "startColumn": 0, "frameCount": 4, "fps": 3,   "loop": true,  "priority": 0,  "bottomPadding": 10 },
 
-    // Not played through the normal clip system either — PetCanvas indexes straight into
-    // its frames based on live cursor distance (frame 0 = fully surfaced, frame 6 = fully
-    // submerged), so "fps"/"loop"/"priority" below are unused placeholders.
-    "Submerge": { "row": 5, "startColumn": 0, "frameCount": 7, "fps": 1,   "loop": false, "priority": 0,  "bottomPadding": 10 }
+    // Going under: frame 0 is fully surfaced, frame 6 fully submerged. Non-looping, so it holds
+    // frame 6 for as long as HidingState stays active. Paced to match Emerge so surfacing and
+    // sinking feel like the same motion in reverse — it was left at 1 fps back when PetCanvas
+    // picked the frame off live cursor distance and the rate here was an unused placeholder,
+    // which turned the descent into a seven-second crawl once it became a real timed clip.
+    "Submerge": { "row": 5, "startColumn": 0, "frameCount": 7, "fps": 7,   "loop": false, "priority": 55, "bottomPadding": 10 }
   }
 }

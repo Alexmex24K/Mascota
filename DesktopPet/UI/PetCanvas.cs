@@ -28,15 +28,43 @@ public sealed class PetCanvas : Control
     public SpriteAtlas? Atlas { get; set; }
     public PetSettings? Settings { get; set; }
 
+    /// <summary>True while the pet is sent to the house — draws nothing at all rather than a frozen frame.</summary>
+    public bool IsHidden { get; set; }
+
+    /// <summary>
+    /// Whole-pet opacity, 1 normally. <see cref="MainWindow"/> ramps it to 0 as the pet reaches
+    /// the house and back to 1 when it's let out, so it dissolves at the door instead of
+    /// blinking out of existence. Fading the shadow and particles along with the sprite is the
+    /// point — dimming the sprite alone would leave a shadow cast by nothing.
+    /// </summary>
+    public double FadeAlpha { get; set; } = 1.0;
+
     public override void Render(DrawingContext context)
     {
         base.Render(context);
 
-        if (Engine is null || Atlas is null || Settings is null)
+        if (IsHidden || Engine is null || Atlas is null || Settings is null || FadeAlpha <= 0.001)
         {
             return;
         }
 
+        // Only pay for an opacity layer while a fade is actually running — every other frame,
+        // which is nearly all of them, draws straight to the context as before.
+        if (FadeAlpha < 0.999)
+        {
+            using (context.PushOpacity(FadeAlpha))
+            {
+                DrawScene(context, Engine);
+            }
+
+            return;
+        }
+
+        DrawScene(context, Engine);
+    }
+
+    private void DrawScene(DrawingContext context, PetEngineService engine)
+    {
         var centerX = Bounds.Width / 2.0;
         var groundLocalY = Bounds.Height * RenderConstants.GroundAnchorRatio;
 
@@ -45,8 +73,8 @@ public sealed class PetCanvas : Control
         // counter-shift by the same amount to stay pinned to the true ground line rather than
         // rising with the window; the sprite's own local anchor only needs the tiny cosmetic
         // breathing offset on top of that.
-        var physicsHeight = Math.Max(0, Engine.CurrentBounds.GroundY - Engine.Body.Y);
-        var cosmeticLift = Engine.LivingMotion.OffsetY;
+        var physicsHeight = Math.Max(0, engine.CurrentBounds.GroundY - engine.Body.Y);
+        var cosmeticLift = engine.LivingMotion.OffsetY;
 
         var (destWidth, _) = GetDestSize();
 
@@ -55,63 +83,13 @@ public sealed class PetCanvas : Control
         var feetY = groundLocalY - cosmeticLift;
         var destRect = GetDestRect(centerX, feetY);
 
-        // Hard either/or — never both at once, so it never reads as two sprites showing
-        // at the same time. Outside hideDistance: the normal, state-driven sprite (which
-        // is what's playing while the pet flees, since fleeing is just the Walk clip).
-        // Inside hideDistance, or mid-dive past a cursor it's cornered against: only the
-        // submerge overlay, at full opacity.
-        if (Engine.StateMachine.CurrentStateId == PetStateId.Diving)
-        {
-            DrawSubmergeOverlay(context, centerX, groundLocalY, depth: 1.0);
-        }
-        else if (IsHiding(out var hideDepth))
-        {
-            if (Engine.Behaviour.IsHidePeeking)
-            {
-                DrawHidePeekOverlay(context, centerX, groundLocalY);
-            }
-            else
-            {
-                DrawSubmergeOverlay(context, centerX, groundLocalY, hideDepth);
-            }
-        }
-        else
-        {
-            DrawSprite(context, destRect);
-        }
+        // Whichever clip is actually active — Idle/Walk/etc., or Submerge/HidePeek while
+        // Hiding/Diving — is drawn the same uniform way. Hiding and Diving are real,
+        // time-driven animation states now (see HidingState/DivingState), not a live
+        // cursor-distance frame pick, so there's nothing state-specific left to branch on here.
+        DrawSprite(context, destRect);
 
         DrawParticles(context, centerX, feetY - destRect.Height * 0.6);
-    }
-
-    /// <summary>
-    /// True once the cursor is within <see cref="PetSettings.HideDistance"/>.
-    /// <paramref name="depth"/> is 0 right at that boundary and 1 when the
-    /// cursor is exactly on top of the pet, so it still sinks progressively
-    /// deeper within that small zone rather than snapping straight to fully hidden.
-    /// Never true while <see cref="PetStateId.Jumping"/> is active — it's only ever entered
-    /// because the cursor was already within hideDistance (that's what triggered it), so this
-    /// raw distance check would otherwise fight the jump's own visual for as long as the cursor
-    /// stays close, which is exactly the first stretch of the jump.
-    /// <see cref="PetStateId.Emerging"/> is deliberately NOT excluded here, unlike Jumping: it's
-    /// only entered once the cursor has already left hideDistance, so at the moment it starts
-    /// this is already false on its own — and keeping it live means a fast flick back toward the
-    /// pet while the emerge clip is still mid-playback correctly snaps straight back to hiding
-    /// instead of finishing an emerge animation the cursor has already invalidated.
-    /// </summary>
-    private bool IsHiding(out double depth)
-    {
-        var settings = Settings!;
-        var currentState = Engine!.StateMachine.CurrentStateId;
-        var cursor = Engine.StateMachine.Context.Cursor;
-
-        if (currentState == PetStateId.Jumping || !cursor.IsWithinHideRange || settings.HideDistance <= 0)
-        {
-            depth = 0;
-            return false;
-        }
-
-        depth = Math.Clamp(1.0 - cursor.DistanceToPet / settings.HideDistance, 0, 1);
-        return true;
     }
 
     /// <summary>
@@ -184,75 +162,6 @@ public sealed class PetCanvas : Control
     }
 
     /// <summary>
-    /// Draws the water-line overlay at full opacity — never blended with the
-    /// normal sprite. <paramref name="depth"/> (0..1) picks the frame: 0 is
-    /// head just barely surfaced, 1 is nothing left but ripples.
-    /// </summary>
-    private void DrawSubmergeOverlay(DrawingContext context, double centerX, double groundLocalY, double depth)
-    {
-        var atlas = Atlas!;
-        var settings = Settings!;
-        var clip = atlas.GetClip("Submerge");
-
-        var index = Math.Clamp((int)Math.Round(depth * (clip.FrameRects.Count - 1)), 0, clip.FrameRects.Count - 1);
-        var frameRect = clip.FrameRects[index];
-
-        var scale = settings.SpriteScale * clip.RenderScale;
-        var destWidth = frameRect.Width * scale;
-        var destHeight = frameRect.Height * scale;
-        var paddingShift = clip.BottomPadding * scale;
-        var destRect = new Rect(centerX - destWidth / 2, groundLocalY - destHeight + paddingShift, destWidth, destHeight);
-
-        var facingFlip = Engine!.Body.FacingDirection < 0 ? -1 : 1;
-        var pivot = destRect.Center;
-        var transform =
-            Matrix.CreateTranslation(-pivot.X, -pivot.Y) *
-            Matrix.CreateScale(facingFlip, 1.0) *
-            Matrix.CreateTranslation(pivot.X, pivot.Y);
-
-        using (context.PushTransform(transform))
-        using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.None }))
-        {
-            context.DrawImage(atlas.Bitmap, frameRect, destRect);
-        }
-    }
-
-    /// <summary>
-    /// Drawn instead of <see cref="DrawSubmergeOverlay"/> — never both — while
-    /// <see cref="Behaviour.IBehaviourEngine.IsHidePeeking"/> is true: a slow, looping
-    /// "still there, watching" pose shown occasionally during a long hide, indexed purely
-    /// off real time since it isn't driven by the state machine's animation controller.
-    /// </summary>
-    private void DrawHidePeekOverlay(DrawingContext context, double centerX, double groundLocalY)
-    {
-        var atlas = Atlas!;
-        var settings = Settings!;
-        var clip = atlas.GetClip("HidePeek");
-
-        var index = (int)(Environment.TickCount64 / 1000.0 * clip.Fps) % clip.FrameRects.Count;
-        var frameRect = clip.FrameRects[index];
-
-        var scale = settings.SpriteScale * clip.RenderScale;
-        var destWidth = frameRect.Width * scale;
-        var destHeight = frameRect.Height * scale;
-        var paddingShift = clip.BottomPadding * scale;
-        var destRect = new Rect(centerX - destWidth / 2, groundLocalY - destHeight + paddingShift, destWidth, destHeight);
-
-        var facingFlip = Engine!.Body.FacingDirection < 0 ? -1 : 1;
-        var pivot = destRect.Center;
-        var transform =
-            Matrix.CreateTranslation(-pivot.X, -pivot.Y) *
-            Matrix.CreateScale(facingFlip, 1.0) *
-            Matrix.CreateTranslation(pivot.X, pivot.Y);
-
-        using (context.PushTransform(transform))
-        using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.None }))
-        {
-            context.DrawImage(atlas.Bitmap, frameRect, destRect);
-        }
-    }
-
-    /// <summary>
     /// Per-pixel alpha hit test: maps the local click point back into atlas
     /// space (undoing the facing-direction mirror) and checks whether that
     /// exact source pixel is opaque. This keeps the clickable area tight to
@@ -266,7 +175,7 @@ public sealed class PetCanvas : Control
             return false;
         }
 
-        if (Engine.StateMachine.CurrentStateId == PetStateId.Diving || IsHiding(out _))
+        if (Engine.StateMachine.CurrentStateId is PetStateId.Diving or PetStateId.Hiding)
         {
             // Hidden underwater — nothing meaningful left to click.
             return false;

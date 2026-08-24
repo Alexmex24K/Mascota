@@ -30,6 +30,13 @@ public sealed class PhysicsSimulator : IPhysicsSimulator
 
     public void Step(PhysicsBody body, PhysicsBounds bounds, double deltaSeconds)
     {
+        if (body.IsWeightless)
+        {
+            // A state is driving the position directly this frame; integrating velocity or
+            // resolving collisions on top of that would just fight it.
+            return;
+        }
+
         var settings = _config.Settings;
 
         // Horizontal: ease current velocity toward the desired velocity.

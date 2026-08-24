@@ -15,9 +15,8 @@
   "groundOffset": 0,
 
   "fleeDistance": 90,
-  "hideDistance": 25,
   "proximityAnchorLift": 6,
-  "inactivitySleepSeconds": 300,
+  "inactivitySleepSeconds": 120,
 
   "particles": {
     "magicFrequencySeconds": 25,
@@ -40,7 +39,12 @@
     "holdSeconds": 10.0,
     "retractSeconds": 0.25,
     "anchorHeightAboveGround": 55,
-    "artSize": 80,
-    "width": 300
+    "artSize": 64,
+    "width": 300,
+    "artLookup": ["deezer", "itunes"]
+  },
+
+  "house": {
+    "presetMinutes": [30, 120]
   }
 }

@@ -14,6 +14,7 @@ public static partial class Win32WindowInterop
     private const int GwlExStyle = -20;
     private const long WsExLayered = 0x00080000;
     private const long WsExTransparent = 0x00000020;
+    private const long WsExToolWindow = 0x00000080;
 
     private static readonly IntPtr HwndTopmost = new(-1);
     private const uint SwpNoMove = 0x0002;
@@ -46,6 +47,21 @@ public static partial class Win32WindowInterop
         if ((current & WsExLayered) == 0)
         {
             SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(current | WsExLayered));
+        }
+    }
+
+    /// <summary>
+    /// Avalonia's ShowInTaskbar="False" only removes the taskbar button — it doesn't
+    /// stop the window from getting its own Alt+Tab entry. WS_EX_TOOLWINDOW is the
+    /// actual flag the task switcher checks, so both the pet window and the music
+    /// bubble window need it or each shows up as a separate ghost entry.
+    /// </summary>
+    public static void HideFromAltTab(IntPtr hwnd)
+    {
+        var current = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
+        if ((current & WsExToolWindow) == 0)
+        {
+            SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(current | WsExToolWindow));
         }
     }
 

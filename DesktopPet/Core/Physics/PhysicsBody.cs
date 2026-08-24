@@ -21,6 +21,14 @@ public sealed class PhysicsBody
 
     public bool IsGrounded { get; set; } = true;
 
+    /// <summary>
+    /// When true the simulator leaves this body completely alone — no gravity, no ground snap,
+    /// no wall clamp — because a state is steering the position itself. Set by
+    /// <see cref="StateMachine.States.GoingHomeState"/>, whose straight-line climb to a button at
+    /// the top of the screen is exactly the motion gravity and the ground line exist to prevent.
+    /// </summary>
+    public bool IsWeightless { get; set; }
+
     /// <summary>1 for facing right, -1 for facing left. Drives which walk clip plays.</summary>
     public int FacingDirection { get; set; } = 1;
 }

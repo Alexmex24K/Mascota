@@ -155,15 +155,59 @@ To quit, **right-click the pet** and choose **Exit**.
   independent always-on-top window — not part of the pet's own small
   follower window. Only the bubble's own frame
   (`Assets/Sprites/music_bubble.png`) is pixel art with nearest-neighbor
-  scaling; the album art (`musicBubble.artSize`, default 80px) is drawn at
+  scaling; the album art (`musicBubble.artSize`, default 64px) is drawn at
   the source thumbnail's own resolution with smooth scaling instead of
   being pixelated, since degrading a photo doesn't read as "pixel art,"
-  just lower quality. The window's width is fixed (`musicBubble.width`) but
-  its **height grows to fit the actual text** — title, artist and album
-  each wrap onto as many lines as they need instead of ever being
-  ellipsis-trimmed, so all three are always fully readable regardless of
-  how long they are; a short track just gets a shorter bubble instead of
-  wasted blank space. Detection is event-driven
+  just lower quality. Only the **width** is content-driven
+  (`MusicBubbleCanvas.ComputeBubbleWidth`): it grows to whatever the longest
+  of the three fields (title, album, artist) needs to fit on one single,
+  never-wrapped line, floored at `musicBubble.width` so short metadata still
+  gets a reasonably sized bubble — with no ceiling, so a long title always
+  gets the room it needs instead of wrapping or being cut off. **Height** is
+  deliberately *not* content-driven: it's just whichever is taller, the
+  album art or the (at most) three fixed-height text lines
+  (`MeasureContentHeight`), so the bubble only ever grows sideways as
+  metadata gets longer, never taller — the three fields are always shown as
+  title / album / artist, each on its own single line, never wrapped or
+  reordered.
+  The corner radius, tail size, and content margins
+  (`ContentMargin`/`ArtTextGap`/`LineGap` in `MusicBubbleCanvas`) are all
+  kept small and tight on purpose — an earlier, larger-radius/larger-margin
+  version scaled its corner+tail chrome up along with the window width and
+  ended up spending more of the bubble's height on structural padding than
+  on the actual content.
+  The frame itself is drawn as four bands (`MusicBubbleCanvas.DrawFrame`): a
+  top band, a bottom-body band (the bottom corners, no tail), and a tail
+  band, all scaled by the exact same factor in X and Y — derived from the
+  window's own width — plus a plain, featureless middle band that's the
+  only part stretched to absorb the variable height. The tail is its own
+  band, separate from the bottom corners, specifically so it can be drawn
+  at a horizontal offset (see below) instead of always sitting dead center.
+  Every band boundary is snapped to a whole destination pixel, and each
+  band's edge is computed from its already-snapped neighbor rather than
+  independently from the window's height — two adjacent `DrawImage` calls
+  with fractional, independently-rounded Y coordinates get edge-antialiased
+  slightly differently by the renderer, which was showing up as a thin
+  seam line exactly where the bottom-corner band met the tail band; a bug
+  introduced when the tail was first split into its own band, not present
+  in the original single-slice bottom band.
+  Scaling the corners non-uniformly (stretched to fit
+  whatever height the text needed, unstretched only vertically) was an
+  earlier bug: it turned each square pixel of the corner's rounded-corner
+  notch into a flattened rectangle. The corners themselves are a genuine
+  pixelated quarter-circle (`BuildBubbleFrame`'s `RoundCorner`, generated
+  once into the PNG, not drawn at runtime), applied identically to all four
+  corners for exact symmetry. The frame has no outline around the whole
+  shape (an earlier dark-purple border read as too heavy) — instead it's a
+  flat fill with a 16-bit-style pixel-art emboss: a 1px lighter highlight
+  along the top/left edge and a 1px darker shadow along the bottom/right
+  edge, both stopping short of the curve, reading as a solid beveled panel
+  rather than a flat single-tone rectangle. The bottom shadow line skips the
+  span where the tail attaches (`BuildBubbleFrame`'s `tailHalfWidth` check)
+  — drawing it straight across like the right-edge shadow put a dark line
+  directly over the body/tail seam, which read as a hard break instead of
+  the tail growing out of the body; leaving that span unshadowed lets the
+  two fills meet directly, with nothing drawn between them. Detection is event-driven
   (`CurrentSessionChanged`/`MediaPropertiesChanged`), not polled, and only
   fires once per genuinely new title+artist — pause, resume, and seeking
   don't retrigger it (though see below for the one deliberate exception).
@@ -171,6 +215,16 @@ To quit, **right-click the pet** and choose **Exit**.
   appears; nothing else about the pet depends on it. Set
   `musicBubble.enabled` to `false` in `settings.json` to turn it off
   entirely.
+  `MusicBubbleWindow.Reposition` centers the bubble horizontally over the
+  pet but clamps its X position to the current monitor's working area, so
+  the box (and the text/art inside it) never runs off-screen when the pet
+  is near a side wall. Clamping the window would normally leave the tail
+  pointing at empty air instead of the pet — it fixes that by handing the
+  gap between the window's clamped center and the pet's real X to
+  `MusicBubbleCanvas.TailOffsetX`, which shifts just the tail band inside
+  the bubble (clamped in turn so it can't slide over a corner) so the tail
+  still visually emerges from the pet even when the pet is tucked in a
+  corner and the box itself can't move any further that way.
 - **The pet holds still while the bubble is up.** The instant it starts
   emerging, `IBehaviourEngine.PauseForBubble` freezes the pet in its
   resting pose facing whichever way it already happened to be facing —

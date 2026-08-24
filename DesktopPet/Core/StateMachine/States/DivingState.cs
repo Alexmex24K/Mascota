@@ -3,9 +3,9 @@ namespace DesktopPet.Core.StateMachine.States;
 /// <summary>
 /// A committed escape dash past the cursor while hidden, when cornered
 /// against a screen edge with nowhere left to retreat. Purely horizontal —
-/// no jump — the render layer (<see cref="UI.PetCanvas"/>) is what actually
-/// hard-switches the drawn sprite to the submerged frame while this state
-/// is active, the same way it does for the passive cursor-proximity hide.
+/// no jump — plays "Submerge" already at its held, fully-hidden last frame
+/// for the whole dash, the same clip <see cref="HidingState"/> uses for the
+/// passive cursor-proximity hide.
 /// </summary>
 public sealed class DivingState : IPetState
 {
@@ -21,7 +21,11 @@ public sealed class DivingState : IPetState
         var direction = parameters.Direction != 0 ? parameters.Direction : context.Body.FacingDirection;
         context.Body.FacingDirection = direction;
         context.Body.DesiredVelocityX = direction * context.Settings.RunSpeed;
-        context.Animation.PlayAuthoritative("Submerge");
+
+        // Already fully hidden the instant the dash starts (it's only entered once the cursor
+        // was already within hideDistance) — jump straight to Submerge's held last frame rather
+        // than playing the gradual descent, which would look like it surfaces mid-dash.
+        context.Animation.PlayAuthoritativeAtEnd("Submerge");
     }
 
     public void Update(PetContext context, double deltaSeconds)

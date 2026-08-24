@@ -24,6 +24,11 @@ public sealed class AnimationController : IAnimationController
     public double CurrentBottomPadding => _current?.BottomPadding ?? 0;
     public bool IsPlaying => _current is not null && !_finished;
 
+    public double CurrentProgress =>
+        _current is null || _current.FrameRects.Count <= 1
+            ? 0
+            : Math.Clamp(_frameIndex / (double)(_current.FrameRects.Count - 1), 0, 1);
+
     public event Action<string>? AnimationCompleted;
 
     public AnimationController(SpriteAtlas atlas, ILogger<AnimationController> logger)
@@ -73,6 +78,24 @@ public sealed class AnimationController : IAnimationController
         _completionRaised = false;
 
         _logger.LogDebug("Animation started: {Clip}", clip.Name);
+    }
+
+    public void PlayAuthoritativeAt(string clipName, double progress)
+    {
+        var clip = _atlas.GetClip(clipName);
+        _queuedClip = null;
+
+        var lastIndex = Math.Max(0, clip.FrameRects.Count - 1);
+        _current = clip;
+        _frameIndex = (int)Math.Round(Math.Clamp(progress, 0, 1) * lastIndex);
+
+        // Seed the clock at the frame's own start so the rest of the clip plays out at its normal
+        // rate from here, rather than immediately stepping again.
+        _elapsed = _frameIndex * clip.FrameDurationSeconds;
+        _finished = !clip.Loop && _frameIndex >= lastIndex;
+        _completionRaised = _finished;
+
+        _logger.LogDebug("Animation entered mid-way: {Clip} at frame {Frame}/{Last}", clip.Name, _frameIndex, lastIndex);
     }
 
     public void PlayAuthoritativeAtEnd(string clipName)

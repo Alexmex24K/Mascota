@@ -22,6 +22,12 @@ public interface IAnimationController
 
     bool IsPlaying { get; }
 
+    /// <summary>
+    /// How far through the current clip's frames playback has got, 0 to 1. Lets a state read the
+    /// pose it is interrupting so it can pick up from there instead of restarting.
+    /// </summary>
+    double CurrentProgress { get; }
+
     /// <summary>Raised once, the tick a non-looping clip reaches its final frame.</summary>
     event Action<string>? AnimationCompleted;
 
@@ -48,6 +54,16 @@ public interface IAnimationController
     /// back to "fully submerged" after a HidePeek interlude, instead of re-playing the descent).
     /// </summary>
     void PlayAuthoritativeAtEnd(string clipName);
+
+    /// <summary>
+    /// Immediately switches to a clip, entering it partway through rather than at frame zero.
+    /// Submerge and Emerge are the same dive filmed in opposite directions, so cutting between
+    /// them normally throws the sprite to the far end of the descent — fully under when it was
+    /// barely wet, or high and dry when it was almost gone. Handing over the matching point in
+    /// the other clip keeps the water line moving continuously through the switch.
+    /// </summary>
+    /// <param name="progress">0 for the first frame, 1 for the last; clamped.</param>
+    void PlayAuthoritativeAt(string clipName, double progress);
 
     void Update(double deltaSeconds);
 }

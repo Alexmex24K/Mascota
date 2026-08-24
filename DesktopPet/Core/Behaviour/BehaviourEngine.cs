@@ -50,6 +50,17 @@ public sealed class BehaviourEngine : IBehaviourEngine
     /// </summary>
     private const double CursorIgnoredAfterIdleSeconds = 5.0;
 
+    /// <summary>
+    /// While running from the cursor the pet stops every so often to turn and look at what it is
+    /// running from, then carries on. Short enough that the glance reads as checking over its
+    /// shoulder rather than giving up, and it never abandons the escape: the run resumes on its
+    /// own and only leaving the flee radius ends it.
+    /// </summary>
+    private const double FleeGlanceMinCooldownSeconds = 1.1;
+    private const double FleeGlanceMaxCooldownSeconds = 2.6;
+    private const double FleeGlanceMinDurationSeconds = 0.35;
+    private const double FleeGlanceMaxDurationSeconds = 0.8;
+
     /// <summary>How close to a wall counts as "already touching it" when deciding whether flee is boxed in.</summary>
     private const double EdgeEpsilon = 2.0;
     private const double JumpDurationSeconds = 1.0;
@@ -75,6 +86,9 @@ public sealed class BehaviourEngine : IBehaviourEngine
 
     /// <summary>True once it has stopped waiting the cursor out and started creeping clear of it.</summary>
     private bool _isSneakingAway;
+
+    private double _fleeGlanceCooldownSeconds = FleeGlanceMinCooldownSeconds;
+    private double _fleeGlanceRemainingSeconds;
 
     /// <summary>True while frozen in place for the now-playing bubble, waiting to resume <see cref="_resumeStateId"/>.</summary>
     private bool _pausedForBubble;
@@ -193,6 +207,7 @@ public sealed class BehaviourEngine : IBehaviourEngine
                 _stateMachine.ForceTransition(PetStateId.Hiding, new StateParameters { Duration = double.MaxValue });
                 _hiddenSeconds = 0;
                 _isSneakingAway = false;
+                ResetFleeGlance();
                 _logger.LogDebug("Cursor on top of it — hiding");
             }
 
@@ -217,16 +232,7 @@ public sealed class BehaviourEngine : IBehaviourEngine
             }
 
             _reactingToProximity = true;
-
-            if (_stateMachine.CurrentStateId != PetStateId.Walking)
-            {
-                _stateMachine.ForceTransition(PetStateId.Walking, new StateParameters { Duration = double.MaxValue, Direction = direction });
-                _logger.LogDebug("Cursor nearby: fleeing");
-            }
-
-            // Re-aim every tick so it keeps fleeing FROM the cursor's current position, live,
-            // rather than committing to whatever direction was away from it when this started.
-            context.Body.FacingDirection = direction;
+            UpdateFlee(context, direction, deltaSeconds);
             return;
         }
 
@@ -238,6 +244,7 @@ public sealed class BehaviourEngine : IBehaviourEngine
             // finished" check — a lower-priority pick (Idle/IdleAlt) would otherwise be
             // silently blocked and leave the pet walking in a straight line forever.
             _reactingToProximity = false;
+            ResetFleeGlance();
             ChooseNextBehaviour(force: true);
         }
     }
@@ -343,6 +350,63 @@ public sealed class BehaviourEngine : IBehaviourEngine
             ChooseNextBehaviour(force: true);
             _logger.LogDebug("Bubble retracted — resuming autonomous behaviour");
         }
+    }
+
+    /// <summary>
+    /// Running from the cursor, interrupted now and then by a glance back at it. The escape is
+    /// only ever ended by leaving the flee radius — the glance is a pause inside the run, not an
+    /// alternative to it, so the pet always ends up outside the perimeter however often it stops.
+    /// </summary>
+    private void UpdateFlee(PetContext context, int fleeDirection, double deltaSeconds)
+    {
+        if (_fleeGlanceRemainingSeconds > 0)
+        {
+            _fleeGlanceRemainingSeconds -= deltaSeconds;
+
+            if (_fleeGlanceRemainingSeconds > 0)
+            {
+                // Planted, facing whatever it is backing away from. Idle rather than Walking:
+                // the walk clip would keep its tentacles pumping while the body sits still.
+                context.Body.DesiredVelocityX = 0;
+                context.Body.FacingDirection = -fleeDirection;
+
+                if (_stateMachine.CurrentStateId != PetStateId.Idle)
+                {
+                    _stateMachine.ForceTransition(PetStateId.Idle, new StateParameters { Duration = double.MaxValue });
+                }
+
+                return;
+            }
+
+            _fleeGlanceCooldownSeconds = FleeGlanceMinCooldownSeconds
+                + _random.NextDouble() * (FleeGlanceMaxCooldownSeconds - FleeGlanceMinCooldownSeconds);
+        }
+
+        if (_stateMachine.CurrentStateId != PetStateId.Walking)
+        {
+            _stateMachine.ForceTransition(PetStateId.Walking, new StateParameters { Duration = double.MaxValue, Direction = fleeDirection });
+            _logger.LogDebug("Cursor nearby: fleeing");
+        }
+
+        // Re-aim every tick so it keeps fleeing FROM the cursor's current position, live,
+        // rather than committing to whatever direction was away from it when this started.
+        context.Body.FacingDirection = fleeDirection;
+
+        _fleeGlanceCooldownSeconds -= deltaSeconds;
+        if (_fleeGlanceCooldownSeconds <= 0)
+        {
+            _fleeGlanceRemainingSeconds = FleeGlanceMinDurationSeconds
+                + _random.NextDouble() * (FleeGlanceMaxDurationSeconds - FleeGlanceMinDurationSeconds);
+            _logger.LogDebug("Fleeing — glancing back for {Duration:0.0}s", _fleeGlanceRemainingSeconds);
+        }
+    }
+
+    /// <summary>Clears the glance timers so the next escape starts running rather than mid-pause.</summary>
+    private void ResetFleeGlance()
+    {
+        _fleeGlanceRemainingSeconds = 0;
+        _fleeGlanceCooldownSeconds = FleeGlanceMinCooldownSeconds
+            + _random.NextDouble() * (FleeGlanceMaxCooldownSeconds - FleeGlanceMinCooldownSeconds);
     }
 
     /// <summary>

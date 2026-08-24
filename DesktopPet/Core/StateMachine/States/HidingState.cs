@@ -13,6 +13,15 @@ public sealed class HidingState : IPetState
 
     public void Enter(PetContext context, StateParameters parameters)
     {
+        // Coming straight back down out of a surfacing that never finished: carry the water line
+        // across instead of restarting dry. Emerge runs surfaced-ward, so its progress read
+        // backwards is exactly how deep the pet still is, which is where Submerge should resume.
+        if (SubmersionPose.DepthOf(context.Animation) is { } depth)
+        {
+            context.Animation.PlayAuthoritativeAt("Submerge", depth);
+            return;
+        }
+
         context.Animation.PlayAuthoritative("Submerge");
     }
 

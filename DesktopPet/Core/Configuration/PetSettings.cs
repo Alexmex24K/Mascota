@@ -78,6 +78,19 @@ public sealed class AssistantSettings
     /// </summary>
     public double ReadingMaxSeconds { get; set; } = 60.0;
 
+    /// <summary>
+    /// Seconds added to the reading time whenever the bubble carries a link, so there is actually
+    /// time to aim at it. A link that disappears before it can be clicked is not a link.
+    /// </summary>
+    public double ReadingLinkBonusSeconds { get; set; } = 3.0;
+
+    /// <summary>
+    /// Where "buscar en el navegador" goes when an answer had to be cut and cited no source of its
+    /// own. <c>{0}</c> is replaced with the escaped question. Swap in any engine that takes its
+    /// query in the URL — DuckDuckGo would be <c>https://duckduckgo.com/?q={0}</c>.
+    /// </summary>
+    public string SearchUrlTemplate { get; set; } = "https://www.google.com/search?q={0}";
+
     /// <summary>Tried strictly in this order, each one skipped when it has no key.</summary>
     /// <summary>
     /// Tried strictly in this order, each one skipped when it has no key. Only Groq ships
@@ -127,12 +140,21 @@ public sealed class AssistantProviderSettings
 
     public double Temperature { get; set; } = 0.7;
 
-    /// <summary>Steers length and tone. The answer has to fit in a speech bubble over the desktop, so brevity is a requirement rather than a preference.</summary>
+    /// <summary>
+    /// Steers length and tone. The answer has to fit in a speech bubble over the desktop, so
+    /// brevity is a requirement rather than a preference — and the instruction about sources is
+    /// worded to forbid guessing at one, because a model with no way to browse will otherwise cite
+    /// an address that reads perfectly and leads nowhere.
+    /// </summary>
     public string SystemPrompt { get; set; } =
         "Eres el asistente de una mascota de escritorio con forma de pulpo. " +
         "Respondes en el idioma en que te escriban. " +
         "Se breve y directo: tu respuesta se muestra en un bocadillo pequeno sobre el escritorio, " +
-        "asi que evita listas largas y parrafos extensos salvo que te los pidan expresamente.";
+        "asi que evita listas largas y parrafos extensos salvo que te los pidan expresamente. " +
+        "Por defecto no pases de 90 palabras y resume lo esencial en vez de extenderte, " +
+        "pero si te piden expresamente mas detalle o una extension concreta, dasela sin objetar. " +
+        "Solo si estas seguro de la direccion exacta de una fuente real, anadela al final en una linea aparte. " +
+        "Nunca te inventes ni aproximes una URL: si no la recuerdas con certeza, no pongas ninguna.";
 }
 
 public sealed class HouseSettings

@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -59,6 +60,9 @@ public partial class AssistantBubbleWindow : Window
     /// <summary>Whether the pointer is resting on the bubble, which freezes the countdown.</summary>
     private bool _hovered;
 
+    /// <summary>Where the link line currently leads, or null when this answer carries no link.</summary>
+    private string? _linkUrl;
+
     public AssistantBubbleWindow(PetEngineService engine, IConfigurationService config, ILogger<AssistantBubbleWindow> logger)
     {
         _engine = engine;
@@ -70,7 +74,7 @@ public partial class AssistantBubbleWindow : Window
         this.FindControl<Panel>("BubbleHost")!.Children.Add(_canvas);
         Width = AssistantBubbleCanvas.BubbleWidth;
 
-        PointerPressed += (_, _) => Dismiss();
+        PointerPressed += (_, e) => OnPressed(e);
 
         // No average is right for every reader, so resting the pointer on the bubble stops the
         // clock outright. Were these never to fire on this backend, the countdown simply runs as
@@ -100,17 +104,48 @@ public partial class AssistantBubbleWindow : Window
 
     public void Show(AssistantAnswer answer)
     {
-        var footer = answer.Ok
-            ? $"vía {answer.ProviderName} · clic para cerrar"
-            : "clic para cerrar";
+        var assistant = _settings.Assistant;
 
-        _canvas.SetAnswer(answer.Text, footer, !answer.Ok);
+        // Only a real reply can carry a source. The failure messages are the app's own words, and
+        // offering to search the web for "no pude responder ahora mismo" would be nonsense.
+        var (body, link) = answer.Ok
+            ? AnswerLinks.Extract(answer.Text)
+            : (answer.Text, null);
 
-        var wanted = AssistantBubbleCanvas.MeasureHeight(answer.Text, footer);
+        if (body.Length == 0)
+        {
+            // The whole reply was a bare URL; keep it visible rather than showing an empty frame.
+            body = answer.Text.Trim();
+        }
+
         var ceiling = (Screens.Primary ?? Screens.All[0]).Bounds.Height * MaxHeightFraction;
+        var footer = BuildFooter(answer, link is not null);
+        var wanted = AssistantBubbleCanvas.MeasureHeight(body, footer, link?.Label ?? string.Empty);
+
+        if (wanted > ceiling)
+        {
+            // Too long for the frame. It used to be drawn past the edge and quietly lost; now it
+            // is cut to what fits, and cutting is only acceptable if the rest is still reachable —
+            // so an answer that cited nothing gets a search for the question that prompted it.
+            link ??= AnswerLinks.SearchFor(
+                answer.Question.Length > 0 ? answer.Question : body,
+                assistant.SearchUrlTemplate);
+
+            footer = BuildFooter(answer, true);
+            body = AssistantBubbleCanvas.TrimToFit(
+                body,
+                AssistantBubbleCanvas.BodyHeightBudget(ceiling, footer, link.Label));
+
+            wanted = AssistantBubbleCanvas.MeasureHeight(body, footer, link.Label);
+            _logger.LogDebug("Answer trimmed to {Chars} characters; offering {Url}", body.Length, link.Url);
+        }
+
+        _linkUrl = link?.Url;
+        _canvas.SetAnswer(body, footer, !answer.Ok, link?.Label ?? string.Empty);
         Height = Math.Min(wanted, ceiling);
 
-        _holdSeconds = ReadingSecondsFor(answer.Text);
+        _holdSeconds = ReadingSecondsFor(body)
+            + (link is null ? 0 : assistant.ReadingLinkBonusSeconds);
         _shownFor = 0;
         _hovered = false;
 
@@ -135,8 +170,54 @@ public partial class AssistantBubbleWindow : Window
         Reposition();
         _logger.LogDebug(
             "Showing an answer of {Chars} characters for {Hold:F1}s",
-            answer.Text.Length,
+            body.Length,
             _holdSeconds);
+    }
+
+    private static string BuildFooter(AssistantAnswer answer, bool hasLink)
+    {
+        if (!answer.Ok)
+        {
+            return "clic para cerrar";
+        }
+
+        // Spelled out only when it is needed: with a link on screen, "clic para cerrar" alone
+        // would suggest that clicking the link closes the bubble too.
+        return hasLink
+            ? $"vía {answer.ProviderName} · el enlace abre el navegador · clic para cerrar"
+            : $"vía {answer.ProviderName} · clic para cerrar";
+    }
+
+    /// <summary>
+    /// A click on the link line opens it; anywhere else closes the bubble. Opening also closes it,
+    /// since the browser is about to take the foreground and leaving the bubble behind it is just
+    /// litter.
+    /// </summary>
+    private void OnPressed(PointerPressedEventArgs e)
+    {
+        if (_state == BubbleState.Showing && _linkUrl is not null && _canvas.LinkRect.Contains(e.GetPosition(this)))
+        {
+            OpenLink(_linkUrl);
+        }
+
+        Dismiss();
+    }
+
+    /// <summary>
+    /// Hands the address to whatever the user has set as their browser. Already checked to be
+    /// http(s) by <see cref="AnswerLinks"/> before it ever got this far.
+    /// </summary>
+    private void OpenLink(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            _logger.LogInformation("Opened {Url} from an answer", url);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not open {Url}", url);
+        }
     }
 
     public void Dismiss()
@@ -209,6 +290,13 @@ public partial class AssistantBubbleWindow : Window
                 if (t >= 1)
                 {
                     _state = BubbleState.Showing;
+
+                    // Logged once per answer, after the first layout — the strip's position is not
+                    // known until the prose above it has actually been measured.
+                    if (_linkUrl is not null)
+                    {
+                        _logger.LogDebug("Link strip at {Rect} leads to {Url}", _canvas.LinkRect, _linkUrl);
+                    }
                 }
 
                 break;

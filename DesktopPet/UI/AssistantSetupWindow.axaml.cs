@@ -39,6 +39,8 @@ public partial class AssistantSetupWindow : Window
     private TextBlock _status = null!;
     private Button _connectButton = null!;
     private Button _signupButton = null!;
+    private Button _revealButton = null!;
+    private TextBlock _lengthHint = null!;
     private CancellationTokenSource? _checking;
 
     /// <summary>Raised once a key has been proven to work and stored.</summary>
@@ -62,7 +64,18 @@ public partial class AssistantSetupWindow : Window
         _connectButton = this.FindControl<Button>("ConnectButton")!;
         _signupButton = this.FindControl<Button>("SignupButton")!;
 
+        _revealButton = this.FindControl<Button>("RevealButton")!;
+        _lengthHint = this.FindControl<TextBlock>("LengthHint")!;
+
         _connectButton.Click += (_, _) => _ = ConnectAsync();
+        this.FindControl<Button>("PasteButton")!.Click += (_, _) => _ = PasteAsync();
+        _revealButton.Click += (_, _) => ToggleReveal();
+        _keyBox.TextChanged += (_, _) => UpdateLengthHint();
+
+        // Coming back from the browser, the first click on an unfocused window only activates it
+        // — the caret never lands, and the Ctrl+V that follows goes wherever the focus actually
+        // was. Putting the caret back on activation makes that first paste work.
+        Activated += (_, _) => _keyBox.Focus();
         _signupButton.Click += (_, _) => OpenSignup();
         this.FindControl<Button>("LaterButton")!.Click += (_, _) => Hide();
         _keyBox.KeyDown += OnKeyBoxKeyDown;
@@ -76,6 +89,7 @@ public partial class AssistantSetupWindow : Window
     public void ShowSetup()
     {
         _keyBox.Text = string.Empty;
+        _lengthHint.Text = string.Empty;
         SetStatus(string.Empty, QuietBrush);
         Show();
         Activate();
@@ -99,7 +113,7 @@ public partial class AssistantSetupWindow : Window
 
         if (candidate.Length == 0)
         {
-            SetStatus("Pega la clave primero.", ErrorBrush);
+            SetStatus("La caja esta vacia. Usa el boton Pegar.", ErrorBrush);
             _keyBox.Focus();
             return;
         }
@@ -161,6 +175,54 @@ public partial class AssistantSetupWindow : Window
         // Deliberately still open: the window's whole job is to end with a working key.
         _keyBox.Focus();
         _keyBox.SelectAll();
+    }
+
+    /// <summary>
+    /// Reads the clipboard straight into the field. Exists because pasting with the keyboard
+    /// depends on the box holding keyboard focus, which it easily does not after a trip out to
+    /// the browser to fetch the key — and a paste that silently goes nowhere looks exactly like
+    /// an app that refuses to accept the key.
+    /// </summary>
+    private async Task PasteAsync()
+    {
+        try
+        {
+            var clipboard = GetTopLevel(this)?.Clipboard;
+            var text = clipboard is null ? null : await clipboard.GetTextAsync();
+
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                SetStatus("No hay texto en el portapapeles. Copia la clave desde la web de Groq.", ErrorBrush);
+                return;
+            }
+
+            _keyBox.Text = text.Trim();
+            SetStatus(string.Empty, QuietBrush);
+            _keyBox.Focus();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not read the clipboard");
+            SetStatus("No pude leer el portapapeles.", ErrorBrush);
+        }
+    }
+
+    /// <summary>
+    /// Shows or hides the key. Masking is the right default, but it makes a failed paste look
+    /// identical to an empty box, so being able to look is what turns "it will not connect" into
+    /// something the user can actually diagnose.
+    /// </summary>
+    private void ToggleReveal()
+    {
+        var hidden = _keyBox.PasswordChar != ' ';
+        _keyBox.PasswordChar = hidden ? ' ' : '•';
+        _revealButton.Content = hidden ? "Ocultar" : "Ver";
+    }
+
+    private void UpdateLengthHint()
+    {
+        var length = (_keyBox.Text ?? string.Empty).Trim().Length;
+        _lengthHint.Text = length == 0 ? string.Empty : $"{length} caracteres pegados";
     }
 
     private void SetBusy(bool busy)

@@ -70,13 +70,24 @@
                 <StackPanel Spacing="4">
                     <TextBlock Classes="step" Text="2 · Pega aqui la clave que te den" />
                     <TextBlock Classes="p" Text="Empieza por gsk_ . Se guarda solo en este equipo, en un archivo que git ignora." />
-                    <TextBox Name="KeyBox"
-                             Margin="0,4,0,0"
-                             PasswordChar="•"
-                             Watermark="gsk_..."
-                             FontFamily="Consolas" FontSize="12"
-                             Background="#170e25" Foreground="#ece4f6"
-                             CaretBrush="#966ec8" BorderThickness="0" Padding="8,7" />
+                    <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,4,0,0">
+                        <TextBox Grid.Column="0" Name="KeyBox"
+                                 PasswordChar="•"
+                                 Watermark="gsk_..."
+                                 FontFamily="Consolas" FontSize="12"
+                                 Background="#170e25" Foreground="#ece4f6"
+                                 CaretBrush="#966ec8" BorderThickness="0" Padding="8,7" />
+                        <!-- Lee el portapapeles directamente: no depende de que la caja tenga el foco. -->
+                        <Button Grid.Column="1" Name="PasteButton" Content="Pegar" Margin="6,0,0,0"
+                                Background="#4a2d68" Foreground="#d6beeb" BorderThickness="0" CornerRadius="0"
+                                Padding="12,7" Cursor="Hand" FontFamily="Consolas" FontSize="12"
+                                ToolTip.Tip="Pegar desde el portapapeles" />
+                        <Button Grid.Column="2" Name="RevealButton" Content="Ver" Margin="6,0,0,0"
+                                Background="#4a2d68" Foreground="#d6beeb" BorderThickness="0" CornerRadius="0"
+                                Padding="12,7" Cursor="Hand" FontFamily="Consolas" FontSize="12"
+                                ToolTip.Tip="Mostrar u ocultar la clave" />
+                    </Grid>
+                    <TextBlock Name="LengthHint" Classes="p" Text="" Margin="0,2,0,0" />
                 </StackPanel>
 
             </StackPanel>

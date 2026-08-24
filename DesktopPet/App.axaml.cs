@@ -118,7 +118,23 @@ public partial class App : Application
         input.Show();
         bubble.Show();
 
-        drawer.AskRequested += input.Open;
+        var assistant = _serviceProvider!.GetRequiredService<AssistantService>();
+        var setup = _serviceProvider!.GetRequiredService<AssistantSetupWindow>();
+
+        // Asking with no key would only ever produce the same "configure me" bubble, so the very
+        // first use goes to setup instead — and straight on to the prompt box once a key is in.
+        setup.Configured += input.Open;
+        drawer.AskRequested += () =>
+        {
+            if (assistant.IsUsable)
+            {
+                input.Open();
+            }
+            else
+            {
+                setup.ShowSetup();
+            }
+        };
         drawer.HistoryRequested += () => _serviceProvider!.GetRequiredService<AssistantHistoryWindow>().ShowHistory();
         input.Answered += bubble.Show;
 
@@ -241,7 +257,7 @@ public partial class App : Application
             return assistant.Providers
                 .Select(p => (IAssistantProvider)new OpenAiCompatibleProvider(
                     p,
-                    keys.For(p.Name),
+                    keys,
                     http,
                     timeout,
                     loggerFactory.CreateLogger($"Assistant.{p.Name}")))
@@ -252,6 +268,7 @@ public partial class App : Application
         services.AddSingleton<AssistantInputWindow>();
         services.AddSingleton<AssistantBubbleWindow>();
         services.AddSingleton<AssistantHistoryWindow>();
+        services.AddSingleton<AssistantSetupWindow>();
 
         // Functions drawer
         services.AddSingleton<FunctionsDrawerWindow>();

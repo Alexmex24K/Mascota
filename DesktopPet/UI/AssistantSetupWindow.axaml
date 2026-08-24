@@ -1,0 +1,81 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="DesktopPet.UI.AssistantSetupWindow"
+        Title="Configurar el asistente"
+        SystemDecorations="None"
+        Background="#231237"
+        CanResize="False"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="CenterScreen"
+        Width="600"
+        Height="470">
+    <Window.Styles>
+        <Style Selector="TextBlock.h">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="#ece4f6" />
+        </Style>
+        <Style Selector="TextBlock.p">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="#a894be" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.name">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="#d6beeb" />
+        </Style>
+        <Style Selector="TextBox.key">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Background" Value="#170e25" />
+            <Setter Property="Foreground" Value="#ece4f6" />
+            <Setter Property="CaretBrush" Value="#966ec8" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="PasswordChar" Value="•" />
+        </Style>
+        <Style Selector="Button.get">
+            <Setter Property="Background" Value="#4a2d68" />
+            <Setter Property="Foreground" Value="#d6beeb" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+    </Window.Styles>
+
+    <Border BorderBrush="#966ec8" BorderThickness="2">
+        <DockPanel LastChildFill="True">
+
+            <Border DockPanel.Dock="Top" Background="#3a2252" Padding="14,12">
+                <StackPanel Spacing="6">
+                    <TextBlock Classes="h" Text="El pulpo necesita una clave para responder" />
+                    <TextBlock Classes="p"
+                               Text="La cuenta se crea en la web del proveedor, no aqui. Pulsa Obtener, registrate, y pega la clave que te den. Basta con uno; los demas quedan de reserva por si el primero falla." />
+                </StackPanel>
+            </Border>
+
+            <Border DockPanel.Dock="Bottom" Background="#3a2252" Padding="14,10">
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                    <TextBlock Grid.Column="0" Name="StatusText" Classes="p" VerticalAlignment="Center" Text="" />
+                    <Button Grid.Column="1" Name="LaterButton" Classes="get" Content="Ahora no" Margin="0,0,8,0" />
+                    <Button Grid.Column="2" Name="SaveButton" Content="Guardar"
+                            Background="#966ec8" Foreground="White" BorderThickness="0" CornerRadius="0"
+                            Padding="18,6" Cursor="Hand" FontFamily="Consolas" FontSize="12" />
+                </Grid>
+            </Border>
+
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel Name="ProvidersPanel" Margin="14" Spacing="12" />
+            </ScrollViewer>
+
+        </DockPanel>
+    </Border>
+</Window>

@@ -21,20 +21,20 @@ namespace DesktopPet.Core.Assistant;
 public sealed class OpenAiCompatibleProvider : IAssistantProvider
 {
     private readonly AssistantProviderSettings _settings;
-    private readonly string? _apiKey;
+    private readonly ApiKeyStore _keys;
     private readonly HttpClient _http;
     private readonly TimeSpan _timeout;
     private readonly ILogger _logger;
 
     public OpenAiCompatibleProvider(
         AssistantProviderSettings settings,
-        string? apiKey,
+        ApiKeyStore keys,
         HttpClient http,
         TimeSpan timeout,
         ILogger logger)
     {
         _settings = settings;
-        _apiKey = string.IsNullOrWhiteSpace(apiKey) ? null : apiKey.Trim();
+        _keys = keys;
         _http = http;
         _timeout = timeout;
         _logger = logger;
@@ -42,11 +42,14 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
 
     public string Name => _settings.Name;
 
-    public bool IsConfigured => _apiKey is not null;
+    // Asked of the store every time rather than captured at construction, so a key entered from
+    // the setup window takes effect on the next question instead of the next launch.
+    public bool IsConfigured => _keys.Has(_settings.Name);
 
     public async Task<AskResult> AskAsync(IReadOnlyList<ChatTurn> context, string prompt, CancellationToken token)
     {
-        if (_apiKey is null)
+        var apiKey = _keys.For(_settings.Name);
+        if (apiKey is null)
         {
             return AskResult.NotConfigured;
         }
@@ -74,7 +77,7 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
                 Content = new StringContent(payload, Encoding.UTF8, "application/json"),
             };
 
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
             response = await _http.SendAsync(request, timeout.Token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)

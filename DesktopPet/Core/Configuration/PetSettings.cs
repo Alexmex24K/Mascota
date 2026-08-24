@@ -54,6 +54,30 @@ public sealed class AssistantSettings
     /// <summary>How many messages the on-disk transcript keeps before the oldest start falling off.</summary>
     public int HistoryLimit { get; set; } = 200;
 
+    /// <summary>
+    /// Silent reading rate used to decide how long an answer stays up. 238 is the figure from a
+    /// meta-analysis of 190 studies for adult non-fiction prose — noticeably slower than the 300
+    /// that gets quoted out of habit, and erring slow is the right direction when the cost of
+    /// being wrong is a bubble that vanishes mid-sentence.
+    /// </summary>
+    public double ReadingWordsPerMinute { get; set; } = 238.0;
+
+    /// <summary>
+    /// Added on top of the reading time. The bubble appears beside whatever the user was already
+    /// doing, so a moment passes before they even look at it — without this, short answers are
+    /// gone before they have been noticed.
+    /// </summary>
+    public double ReadingNoticeSeconds { get; set; } = 1.5;
+
+    /// <summary>Floor, so a three-word answer is still readable.</summary>
+    public double ReadingMinSeconds { get; set; } = 4.0;
+
+    /// <summary>
+    /// Ceiling, so one very long answer cannot camp on the desktop. Reaching it is not a loss:
+    /// hovering the bubble pauses the countdown, and the answer stays in the history either way.
+    /// </summary>
+    public double ReadingMaxSeconds { get; set; } = 60.0;
+
     /// <summary>Tried strictly in this order, each one skipped when it has no key.</summary>
     /// <summary>
     /// Tried strictly in this order, each one skipped when it has no key. Only Groq ships

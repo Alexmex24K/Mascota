@@ -38,6 +38,10 @@ public sealed class SystemMediaWatcher : IMediaInfoService
     private bool _lastTrackHadThumbnail;
     private CancellationTokenSource? _pendingArtRecheckCts;
 
+    /// <summary>Last playback status seen, so only the edge into playing counts as music starting.</summary>
+    private GlobalSystemMediaTransportControlsSessionPlaybackStatus _lastStatus =
+        GlobalSystemMediaTransportControlsSessionPlaybackStatus.Closed;
+
     /// <summary>
     /// The track currently being worked on, claimed before the first await. Sources fire
     /// MediaPropertiesChanged several times for a single song, and each notification starts this
@@ -82,13 +86,16 @@ public sealed class SystemMediaWatcher : IMediaInfoService
         if (_currentSession is not null)
         {
             _currentSession.MediaPropertiesChanged -= OnMediaPropertiesChanged;
+            _currentSession.PlaybackInfoChanged -= OnPlaybackInfoChanged;
         }
 
         _currentSession = session;
+        _lastStatus = GlobalSystemMediaTransportControlsSessionPlaybackStatus.Closed;
 
         if (_currentSession is not null)
         {
             _currentSession.MediaPropertiesChanged += OnMediaPropertiesChanged;
+            _currentSession.PlaybackInfoChanged += OnPlaybackInfoChanged;
             _ = RefreshAsync(_currentSession);
         }
     }
@@ -96,6 +103,38 @@ public sealed class SystemMediaWatcher : IMediaInfoService
     private void OnMediaPropertiesChanged(GlobalSystemMediaTransportControlsSession sender, MediaPropertiesChangedEventArgs args)
     {
         _ = RefreshAsync(sender);
+    }
+
+    /// <summary>
+    /// Catches music starting on a track whose metadata was already sitting there. Pressing play
+    /// changes nothing about the properties, so no properties-changed event ever arrives — without
+    /// this, a session found paused at launch would stay unannounced until the song changed.
+    /// Only the transition into playing is acted on, so pausing and resuming the same track does
+    /// not keep re-triggering a lookup.
+    /// </summary>
+    private void OnPlaybackInfoChanged(GlobalSystemMediaTransportControlsSession sender, PlaybackInfoChangedEventArgs args)
+    {
+        GlobalSystemMediaTransportControlsSessionPlaybackStatus status;
+        try
+        {
+            status = sender.GetPlaybackInfo()?.PlaybackStatus
+                ?? GlobalSystemMediaTransportControlsSessionPlaybackStatus.Closed;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Could not read the playback status after it changed");
+            return;
+        }
+
+        var startedPlaying = status == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing
+            && _lastStatus != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+
+        _lastStatus = status;
+
+        if (startedPlaying)
+        {
+            _ = RefreshAsync(sender);
+        }
     }
 
     private async Task RefreshAsync(GlobalSystemMediaTransportControlsSession session)
@@ -106,6 +145,15 @@ public sealed class SystemMediaWatcher : IMediaInfoService
             var title = props.Title?.Trim() ?? string.Empty;
             if (title.Length == 0)
             {
+                return;
+            }
+
+            // Windows keeps the last track's metadata on a session long after it stopped, so on
+            // launch the pet would announce whatever was played hours ago as if it had just come
+            // on. Nothing is worth announcing unless it is actually playing right now.
+            if (!IsActuallyPlaying(session))
+            {
+                _logger.LogDebug("Ignoring '{Title}': the session is not playing", title);
                 return;
             }
 
@@ -204,6 +252,27 @@ public sealed class SystemMediaWatcher : IMediaInfoService
             {
                 ScheduleArtRecheck(session, key, title, artist, album, trackCts.Token);
             }
+        }
+    }
+
+    /// <summary>
+    /// Whether the session is playing at this instant. Anything else — paused, stopped, or a
+    /// session that has closed but whose metadata lingers — means there is no music to announce,
+    /// however recent the track on it looks.
+    /// </summary>
+    private bool IsActuallyPlaying(GlobalSystemMediaTransportControlsSession session)
+    {
+        try
+        {
+            return session.GetPlaybackInfo()?.PlaybackStatus
+                == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+        }
+        catch (Exception ex)
+        {
+            // A source that will not report its status is not grounds for going silent forever;
+            // treat it the way this watcher behaved before the check existed.
+            _logger.LogDebug(ex, "Could not read the playback status; assuming it is playing");
+            return true;
         }
     }
 

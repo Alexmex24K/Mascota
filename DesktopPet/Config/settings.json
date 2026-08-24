@@ -54,6 +54,10 @@
     "contextTurns": 8,
     "contextCharBudget": 6000,
     "historyLimit": 200,
+    "readingWordsPerMinute": 238.0,
+    "readingNoticeSeconds": 1.5,
+    "readingMinSeconds": 4.0,
+    "readingMaxSeconds": 60.0,
     "providers": [
       { "name": "groq", "baseUrl": "https://api.groq.com/openai/v1", "model": "openai/gpt-oss-120b",
         "reasoningEffort": "low", "maxTokens": 700, "temperature": 0.7,

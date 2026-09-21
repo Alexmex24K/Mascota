@@ -86,12 +86,42 @@ public partial class App : Application
     private void SetupTrayIcon(MainWindow mainWindow)
     {
         var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Sprites", "tray_icon.ico");
+        var logger = _serviceProvider!.GetRequiredService<ILogger<App>>();
+
+        // A missing or unreadable .ico used to take the whole app down: this runs during startup,
+        // so the exception from WindowIcon escaped into OnFrameworkInitializationCompleted and the
+        // process died before the pet was ever drawn. That is a bad trade — the tray icon is a
+        // convenience, the pet is the app — and it actually happened, because the single-file
+        // bundler was swallowing the .ico into the exe (see DesktopPet.csproj). Losing the tray
+        // icon leaves the right-click Exit on the pet itself as the way out.
+        if (!File.Exists(iconPath))
+        {
+            logger.LogWarning(
+                "Tray icon file not found at {IconPath}; running without a tray icon. Right-click the pet to exit.",
+                iconPath);
+            return;
+        }
+
+        WindowIcon icon;
+        try
+        {
+            icon = new WindowIcon(iconPath);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(
+                ex,
+                "Tray icon could not be loaded from {IconPath}; running without a tray icon. Right-click the pet to exit.",
+                iconPath);
+            return;
+        }
+
         var exitItem = new NativeMenuItem(SystemLanguage.ExitLabel);
         exitItem.Click += (_, _) => mainWindow.RequestExit();
 
         var trayIcon = new TrayIcon
         {
-            Icon = new WindowIcon(iconPath),
+            Icon = icon,
             ToolTipText = "DesktopPet",
             Menu = new NativeMenu { Items = { exitItem } },
             IsVisible = true,

@@ -12,6 +12,16 @@
 $ErrorActionPreference = 'Stop'
 
 $repo = $PSScriptRoot
+
+# Installer/ is kept out of git on purpose (see .gitignore), so a fresh clone has this script but
+# not the installer project it compiles. Fail here with an explanation rather than four minutes
+# later, in the middle of step 3, with a bare "project file does not exist".
+$installerProject = Join-Path $repo 'Installer\MascotaInstaller.csproj'
+if (-not (Test-Path $installerProject)) {
+    throw "No se encuentra 'Installer\MascotaInstaller.csproj'. La carpeta Installer\ se mantiene " +
+          "fuera de git a proposito, asi que no viene al clonar el repositorio: tienes que tenerla " +
+          "en local (copiala de otra maquina o de tu copia de seguridad) antes de construir el instalador."
+}
 $publishDir = Join-Path $repo 'PublishInstaller'
 $payloadZip = Join-Path $repo 'Installer\MascotaApp.zip'
 $installerOut = Join-Path $repo 'InstallerOut'

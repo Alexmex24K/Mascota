@@ -13,10 +13,11 @@ using Microsoft.Extensions.Logging;
 namespace DesktopPet.Core.Assistant;
 
 /// <summary>
-/// The whole provider chain, three times over. Gemini, Groq and Mistral all publish an
-/// OpenAI-shaped <c>/chat/completions</c> endpoint — Gemini's lives under a compatibility path
-/// rather than being its native API — so the only thing that differs between them is a URL, a
-/// model name and which key to send. One class, configured per entry in <c>assistant.providers</c>.
+/// The whole provider chain, however many entries it has. Every provider worth using publishes an
+/// OpenAI-shaped <c>/chat/completions</c> endpoint, so the only thing that differs between them is
+/// a URL, a model name and which key to send: one class, configured once per entry in
+/// <c>assistant.providers</c>, instead of a subclass each. Today that list holds a single entry,
+/// Groq — adding another is a JSON edit, not a code change.
 /// </summary>
 public sealed class OpenAiCompatibleProvider : IAssistantProvider
 {
@@ -58,7 +59,11 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
     /// Tries a key that has not been saved yet, by actually spending a request on it. The only
     /// way to know a key works is to use it: the shape of a key proves nothing, and a typo, a
     /// revoked key and a key for the wrong provider all look identical until the service answers.
-    /// One token is asked for, so the check costs as close to nothing as the quota allows.
+    /// The probe goes through the ordinary request path, so it spends the configured
+    /// <c>maxTokens</c> (700) rather than asking for a single token. That is deliberate: with a
+    /// reasoning model the budget is consumed by reasoning first, and capping it at one token
+    /// returns an empty completion — which this code cannot tell apart from a bad key, so a
+    /// perfectly good key would be rejected at setup.
     /// </summary>
     public Task<AskResult> TryKeyAsync(string candidateKey, CancellationToken token)
     {

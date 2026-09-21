@@ -141,32 +141,40 @@ public partial class App : Application
         var drawer = _serviceProvider!.GetRequiredService<FunctionsDrawerWindow>();
         drawer.Show();
 
-        // The prompt panel and the answer bubble are both always-open-at-the-OS-level windows,
-        // parked off-screen until wanted, same as the drawer itself.
-        var input = _serviceProvider!.GetRequiredService<AssistantInputWindow>();
-        var bubble = _serviceProvider!.GetRequiredService<AssistantBubbleWindow>();
-        input.Show();
-        bubble.Show();
-
-        var assistant = _serviceProvider!.GetRequiredService<AssistantService>();
-        var setup = _serviceProvider!.GetRequiredService<AssistantSetupWindow>();
-
-        // Asking with no key would only ever produce the same "configure me" bubble, so the very
-        // first use goes to setup instead — and straight on to the prompt box once a key is in.
-        setup.Configured += input.Open;
-        drawer.AskRequested += () =>
+        // assistant.enabled = false means the feature is off, not hidden: none of its windows are
+        // created, nothing subscribes to the ask slot (the drawer hides that button for the same
+        // reason), and so no assistant request can be made at all. History stays reachable —
+        // turning the assistant off should not take away answers already given.
+        if (_serviceProvider!.GetRequiredService<IConfigurationService>().Settings.Assistant.Enabled)
         {
-            if (assistant.IsUsable)
+            // The prompt panel and the answer bubble are both always-open-at-the-OS-level windows,
+            // parked off-screen until wanted, same as the drawer itself.
+            var input = _serviceProvider!.GetRequiredService<AssistantInputWindow>();
+            var bubble = _serviceProvider!.GetRequiredService<AssistantBubbleWindow>();
+            input.Show();
+            bubble.Show();
+
+            var assistant = _serviceProvider!.GetRequiredService<AssistantService>();
+            var setup = _serviceProvider!.GetRequiredService<AssistantSetupWindow>();
+
+            // Asking with no key would only ever produce the same "configure me" bubble, so the very
+            // first use goes to setup instead — and straight on to the prompt box once a key is in.
+            setup.Configured += input.Open;
+            drawer.AskRequested += () =>
             {
-                input.Open();
-            }
-            else
-            {
-                setup.ShowSetup();
-            }
-        };
+                if (assistant.IsUsable)
+                {
+                    input.Open();
+                }
+                else
+                {
+                    setup.ShowSetup();
+                }
+            };
+            input.Answered += bubble.Show;
+        }
+
         drawer.HistoryRequested += () => _serviceProvider!.GetRequiredService<AssistantHistoryWindow>().ShowHistory();
-        input.Answered += bubble.Show;
 
         var gestureWatcher = _serviceProvider!.GetRequiredService<ITopEdgeGestureWatcher>();
 

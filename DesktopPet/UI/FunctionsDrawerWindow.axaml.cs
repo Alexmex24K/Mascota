@@ -270,7 +270,15 @@ public partial class FunctionsDrawerWindow : Window
 
     private void WireUpMenu()
     {
-        this.FindControl<Button>("AskButton")!.Click += (_, _) =>
+        var askButton = this.FindControl<Button>("AskButton")!;
+
+        // With the assistant switched off in settings.json the slot would open a prompt box that
+        // nothing is listening to (App wires AskRequested only when enabled), so the button is
+        // taken out of the bar rather than left there to do nothing. IsVisible=false collapses it
+        // in the StackPanel, so the remaining slots close the gap instead of leaving a hole.
+        askButton.IsVisible = _settings.Assistant.Enabled;
+
+        askButton.Click += (_, _) =>
         {
             // The panel unfolds from under the bar, so the bar stays put while it is up — the
             // countdown would otherwise retract the drawer out from over an open prompt box.

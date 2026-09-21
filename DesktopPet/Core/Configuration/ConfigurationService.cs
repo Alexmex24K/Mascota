@@ -34,6 +34,23 @@ public sealed class ConfigurationService : IConfigurationService
         Behaviour = LoadOrDefault<BehaviourConfig>("behaviour.json");
         Animations = LoadOrDefault<AnimationSheetConfig>("animations.json");
 
+        // These files are hand-edited, so treat them as untrusted input. The validator repairs
+        // what it can and reports every repair; the one thing it refuses to continue past is a
+        // missing animation clip, which would otherwise surface as a KeyNotFoundException from
+        // inside the tick long after startup.
+        try
+        {
+            foreach (var warning in ConfigValidator.Validate(Settings, Behaviour, Animations))
+            {
+                _logger.LogWarning("{ConfigWarning}", warning);
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogError(ex, "Configuration is unusable: {Reason}", ex.Message);
+            throw;
+        }
+
         _logger.LogInformation(
             "Configuration loaded: {AnimationCount} animations, {BehaviourCount} behaviours",
             Animations.Animations.Count, Behaviour.Behaviours.Count);

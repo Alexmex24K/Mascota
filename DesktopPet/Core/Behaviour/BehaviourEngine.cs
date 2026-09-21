@@ -18,7 +18,12 @@ namespace DesktopPet.Core.Behaviour;
 /// </summary>
 public sealed class BehaviourEngine : IBehaviourEngine
 {
-    private static readonly IReadOnlyDictionary<string, PetStateId> NameToState = new Dictionary<string, PetStateId>(StringComparer.OrdinalIgnoreCase)
+    /// <summary>
+    /// The only behaviour names behaviour.json may use. Public because ConfigValidator checks
+    /// the table against it at load time — a second copy of this list somewhere else is exactly
+    /// the kind of thing that drifts.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, PetStateId> NameToState = new Dictionary<string, PetStateId>(StringComparer.OrdinalIgnoreCase)
     {
         ["Idle"] = PetStateId.Idle,
         ["IdleAlt"] = PetStateId.IdleAlt,
@@ -539,8 +544,13 @@ public sealed class BehaviourEngine : IBehaviourEngine
 
         if (!NameToState.TryGetValue(chosen.Name, out var stateId))
         {
-            _logger.LogWarning("Unknown behaviour name '{Name}' in behaviour.json — skipping", chosen.Name);
-            return;
+            // ConfigValidator drops these rows at load time, so getting here means something
+            // put one back at runtime. Returning would be fatal in a quiet way: the caller has
+            // already consumed the "behaviour finished" notification, so nothing would ever ask
+            // again and the pet would stand still for the rest of the session. Fall through to
+            // a normal Idle instead.
+            _logger.LogWarning("Unknown behaviour name '{Name}' in behaviour.json — idling instead", chosen.Name);
+            stateId = PetStateId.Idle;
         }
 
         _cooldowns.Start(chosen.Name, chosen.CooldownSeconds);

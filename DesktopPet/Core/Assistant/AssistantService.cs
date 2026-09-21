@@ -45,7 +45,10 @@ public sealed class AssistantService
             // Built from the configured list rather than hardcoded, so the advice cannot drift out
             // of step with which providers actually exist.
             var expected = string.Join(" / ", _providers.Select(p => $"{p.Name.ToUpperInvariant()}_API_KEY"));
-            _logger.LogWarning(
+            // Information, not Warning: having no key is the normal state of a fresh install, not
+            // a fault. At Warning it was the first thing in every new user's log and read like
+            // something had gone wrong on first run.
+            _logger.LogInformation(
                 "Assistant has no usable provider: no API key yet. Connect from the chat slot, or set {Expected}.",
                 expected.Length == 0 ? "an API key" : expected);
         }

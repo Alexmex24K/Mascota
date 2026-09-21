@@ -42,6 +42,16 @@
     <None Include="Assets\**">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+
+    <!-- The single-file bundler decides what to embed by sniffing file contents, not extensions,
+         and it reads a .ico as a native binary: with IncludeNativeLibrariesForSelfExtract=true
+         (the publish command the app actually ships with) its own trace says
+         "Embed: Assets/Sprites/tray_icon.ico [NativeBinary]", so the file ends up inside the exe
+         instead of next to it. SetupTrayIcon loads it from AppContext.BaseDirectory, which is the
+         exe's own folder, so a clean publish produced a build that died at startup. Marking it
+         ExcludeFromSingleFile keeps it beside the exe like the .png sprites, which the bundler
+         classifies as [Unknown] and leaves alone. -->
+    <None Update="Assets\Sprites\tray_icon.ico" ExcludeFromSingleFile="true" />
     <None Include="Config\**\*.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

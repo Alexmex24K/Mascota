@@ -6,7 +6,7 @@ either of two resting poses, alternated at random), moves, and sleeps —
 all driven by a weighted, cooldown-gated autonomous behaviour engine rather
 than a single looping animation. It always notices you: get within
 `fleeDistance` and it takes off in the opposite direction, live-adjusting
-course if you keep moving; get closer still — within `hideDistance`,
+course if you keep moving; get closer still — inside the fixed hide box,
 basically touching it — and it gives up running and hides, sinking into
 the water instead, occasionally swapping in a "still watching" peek pose
 the longer the cursor sits still on top of it. Back off, and it plays a
@@ -93,7 +93,11 @@ To quit, **right-click the pet** and choose **Exit**.
   takes priority over it. `Idle` and `IdleAlt` are two separate weighted
   entries so resting varies between the two poses instead of holding one.
 - **Two-tier proximity reaction, deliberately tight-range** (not "anywhere on
-  screen" — only once the cursor is genuinely nearby):
+  screen" — only once the cursor is genuinely nearby). The outer tier is a
+  radius from `settings.json`; the inner one is not configurable: hiding uses
+  a fixed **rectangle** the size of the Idle sprite, computed once at startup
+  in `PetEngineService`, so the box keeps its shape while the character sinks
+  and shrinks. There is no `hideDistance` setting any more:
   - Inside **`fleeDistance`** (default 90px): the pet is forced into Walking,
     heading away from the cursor. Its facing is re-aimed from the cursor's
     live position every single tick, so it keeps fleeing FROM you even as
@@ -103,9 +107,8 @@ To quit, **right-click the pet** and choose **Exit**.
     next — fleeing is entered with an unbounded duration so it never times
     out mid-chase, so handing back has to bypass the normal priority gate too,
     or a lower-priority pick (Idle/IdleAlt) would be silently blocked forever.
-  - Inside **`hideDistance`** (default 25px, always smaller than
-    `fleeDistance`) — the cursor is basically on top of it — the pet gives up
-    fleeing, freezes in place, and `PetCanvas` hard-switches the drawn sprite
+  - Inside the **hide box** — the cursor is basically on top of it — the pet
+    gives up fleeing, freezes in place, and `PetCanvas` hard-switches the drawn sprite
     to the `Submerge` clip: never blended with the normal sprite (that read
     as "two frames at once"/just fading), always one or the other. Within
     that small zone it still sinks progressively deeper as the cursor gets
@@ -113,7 +116,7 @@ To quit, **right-click the pet** and choose **Exit**.
     hiding, the drawn sprite occasionally swaps to `HidePeek` instead — still
     a hard either/or, never blended, just an ambient variation so a long hide
     doesn't hold one frame the whole time. The instant the cursor leaves
-    `hideDistance`, the pet plays `Emerge` once (a real, one-shot FSM state)
+    the hide box, the pet plays `Emerge` once (a real, one-shot FSM state)
     before resuming normal behaviour. Fully hidden isn't clickable — there's
     nothing left to click.
 - **Cornered against a screen edge, fleeing has an escape valve.** If
@@ -122,7 +125,7 @@ To quit, **right-click the pet** and choose **Exit**.
   vibrating uselessly against the edge. From there:
   - If the cursor backs out of `fleeDistance`, it's handed back to normal
     behaviour, same as any other flee-ending.
-  - If the cursor instead closes in to `hideDistance` — there's nowhere
+  - If the cursor instead closes in to the hide box — there's nowhere
     left to retreat — it commits to one of two escape maneuvers, chosen at
     random: `Jumping` (a real jump-physics arc, using the gravity/jump
     system, past the cursor and back into open space) or `Diving` (a
@@ -283,11 +286,11 @@ Every tunable value is data, not code:
 
 - **`Config/settings.json`** — movement speed/acceleration, sprite scale,
   window size, `groundOffset` (fine-tune vertical distance from the
-  taskbar), target frame rate, `fleeDistance`/`hideDistance` (the two
-  proximity-reaction radii — keep `hideDistance` smaller than
-  `fleeDistance`), `proximityAnchorLift` (how far above the feet those two
-  radii are measured from, so brushing near the body counts, not just the
-  very bottom/tentacles), `inactivitySleepSeconds`, breathing/sway amplitude,
+  taskbar), target frame rate, `fleeDistance` (the flee radius — there is no
+  `hideDistance` setting, see the hide box above), `proximityAnchorLift`
+  (how far above the feet proximity is measured from, so brushing near the
+  body counts, not just the very bottom/tentacles), `inactivitySleepSeconds`,
+  breathing/sway amplitude,
   `debugMode`, and a `musicBubble` block (`enabled`, `emergeSeconds`,
   `holdSeconds`, `retractSeconds`, `anchorHeightAboveGround`, `artSize`,
   `width`) for the now-playing bubble.
@@ -338,7 +341,7 @@ executable (Serilog, rolling daily, 7-day retention).
   active: sleeping on inactivity, waking on mouse movement, fleeing the
   instant the cursor enters `fleeDistance`, cornering against a screen
   edge, jumping/diving out of a corner, playing `Emerging` the instant the
-  cursor backs out of `hideDistance` (or once a dive lands), and handing
+  cursor backs out of the hide box (or once a dive lands), and handing
   control back to the behaviour table once any reaction ends — that last
   one has to be forced too, since the fleeing `Walking` state is itself
   entered with an unbounded duration and never satisfies

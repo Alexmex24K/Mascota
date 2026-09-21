@@ -82,10 +82,10 @@ To quit, **right-click the pet** and choose **Exit**.
   box), so you can click things immediately next to the pet without the
   window swallowing the click. Everywhere else, clicks fall through via a
   runtime `WS_EX_TRANSPARENT` toggle.
-- A finite state machine with 8 states (Idle, IdleAlt, Walking, Cornered,
-  Jumping, Diving, Emerging, Sleeping), priority-ranked so, e.g., a
-  click-triggered IdleAlt reaction breaks through Idle but never cuts off an
-  in-progress Walk, and Sleeping (highest priority) always wins.
+- A finite state machine with 10 states (Idle, IdleAlt, Walking, Cornered,
+  Jumping, Diving, Emerging, Hiding, Sleeping, GoingHome), priority-ranked
+  so, e.g., a click-triggered IdleAlt reaction breaks through Idle but never
+  cuts off an in-progress Walk, and Sleeping (highest priority) always wins.
 - An autonomous behaviour engine that rolls a weighted table
   (`Config/behaviour.json`) every time the current action naturally
   finishes, with per-behaviour cooldowns so nothing repeats back-to-back —
@@ -264,7 +264,7 @@ DesktopPet/
     Animation/      Sprite atlas loading/slicing, clip playback, cross-fade blending, procedural breathing/sway
     Behaviour/       Weighted decision table + cooldown tracking (the autonomous AI)
     Physics/         Gravity, jump impulse, walking acceleration, ground/wall collision (jump currently unused)
-    StateMachine/    The FSM contract + PetContext, and States/ for each of the 5 concrete states
+    StateMachine/    The FSM contract + PetContext, and States/ for each of the 10 concrete states
     Input/           Global (system-wide) mouse cursor tracking
     Particles/       Sparkle/glow particle pool (currently unused — no state emits particles right now)
     Audio/           IAudioService seam (no sounds shipped yet)

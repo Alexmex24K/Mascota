@@ -55,6 +55,13 @@
     <None Include="Config\**\*.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+
+    <!-- The assistant's API key. It still goes to the build output, because running from source
+         is how the app is developed and the key has to be there for the assistant to work. It
+         must never go to a publish: build-installer.ps1 zips the whole publish folder into the
+         installer payload, so one careless publish would ship the developer's own Groq key to
+         whoever installs it. Never versioned either (see .gitignore). -->
+    <None Update="Config\ai-keys.json" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
 </Project>

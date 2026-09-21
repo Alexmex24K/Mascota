@@ -116,17 +116,18 @@ To quit, **right-click the pet** and choose **Exit**.
     out mid-chase, so handing back has to bypass the normal priority gate too,
     or a lower-priority pick (Idle/IdleAlt) would be silently blocked forever.
   - Inside the **hide box** — the cursor is basically on top of it — the pet
-    gives up fleeing, freezes in place, and `PetCanvas` hard-switches the drawn sprite
-    to the `Submerge` clip: never blended with the normal sprite (that read
-    as "two frames at once"/just fading), always one or the other. Within
-    that small zone it still sinks progressively deeper as the cursor gets
-    closer. If the cursor then sits still for a couple of seconds while still
-    hiding, the drawn sprite occasionally swaps to `HidePeek` instead — still
-    a hard either/or, never blended, just an ambient variation so a long hide
-    doesn't hold one frame the whole time. The instant the cursor leaves
-    the hide box, the pet plays `Emerge` once (a real, one-shot FSM state)
-    before resuming normal behaviour. Fully hidden isn't clickable — there's
-    nothing left to click.
+    gives up fleeing, freezes in place, and is forced into the `Hiding` state,
+    which plays the `Submerge` clip once as an ordinary timed animation and
+    then holds its last, fully-submerged frame for as long as the cursor stays
+    inside the box. The descent is driven by the clip's own frame rate, not by
+    how close the cursor is: it goes under at the same pace whether you stop at
+    the edge of the box or land on top of it. If the cursor then sits still for
+    a couple of seconds while it's still hiding, the drawn sprite occasionally
+    swaps to `HidePeek` — never blended with the held frame, always one or the
+    other — just an ambient variation so a long hide doesn't sit on one frame
+    the whole time. The instant the cursor leaves the hide box, the behaviour
+    engine forces `Emerging`, which plays `Emerge` once before normal behaviour
+    resumes. Fully hidden isn't clickable — there's nothing left to click.
 - **Cornered against a screen edge, fleeing has an escape valve.** If
   fleeing would run the pet straight into a wall it's already touching, it
   stops instead, faces the cursor, and waits (`Cornered`) rather than
@@ -393,20 +394,18 @@ executable (Serilog, rolling daily, 7-day retention).
   source pixel under the cursor — accounting for the facing-direction
   mirror — instead of testing against the sprite's whole (partially
   transparent) frame rectangle.
-- **Hiding deliberately isn't a state either.** Fleeing is a real FSM state
-  (Walking) because it's still "the pet, moving" — the normal animation
-  system already handles that fine. Hiding is different: it needs to hard-
-  replace the sprite with something from a completely different clip with no
-  crossfade, which doesn't fit the state machine's normal "priority decides
-  who's playing" model cleanly. So `PetCanvas` checks live cursor distance
-  every frame and either draws the state-driven sprite or the `Submerge`
-  frame — never both, never blended — independent of what the FSM thinks is
-  currently active. Two earlier iterations got this wrong: one forced a
-  discrete Sitting transition for "hiding", which fought the priority gate
-  (Sitting couldn't preempt an in-progress Walk) and couldn't react
-  mid-reaction if the cursor kept moving; another cross-faded the submerge
-  frame's opacity in proportion to distance, which just looked like the pet
-  fading out rather than a clear pose change.
+- **Hiding is a state, but it took three tries to get there.** It is now
+  `Hiding` (priority 65), entered by a forced transition, playing `Submerge`
+  as a timed clip and then holding its last frame with an unbounded duration,
+  so only another forced transition ends it. Two earlier iterations did not
+  work: one reused a discrete `Sitting` transition, which fought the priority
+  gate (Sitting couldn't preempt an in-progress Walk) and couldn't react
+  mid-reaction if the cursor kept moving; another skipped the state machine
+  entirely and had `PetCanvas` cross-fade the submerge frame's opacity in
+  proportion to live cursor distance, which read as the pet fading out rather
+  than a clear pose change. What survived from those attempts is the rule that
+  the submerged sprite is never blended with the normal one — it is always one
+  or the other — and that entering has to be forced rather than requested.
 - **A prior iteration** had 10 states (Idle, Walking, Sleeping, Thinking,
   Jumping, Excited, Surprised, LookingAround, MagicIdle, Sitting) built
   around `Mascota.png`, a different, custom concept sheet with dedicated art

@@ -46,3 +46,7 @@ ai-keys.json
 ## Saved assistant transcript (local, per-machine).
 conversation.json
 
+
+## Local MCP server config: holds an absolute path with the developer's
+## Windows user name, so it is per-machine and not versioned.
+.mcp.json

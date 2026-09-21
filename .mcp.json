@@ -1,9 +1,0 @@
-{
-  "mcpServers": {
-    "code-review-graph": {
-      "type": "stdio",
-      "command": "C:\\Users\\SISPPAL06\\AppData\\Roaming\\Python\\Python314\\Scripts\\code-review-graph.exe",
-      "args": ["serve"]
-    }
-  }
-}

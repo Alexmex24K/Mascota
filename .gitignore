@@ -25,7 +25,6 @@ InstallerBuild/
 /av_libglesv2.dll
 /libHarfBuzzSharp.dll
 /libSkiaSharp.dll
-/playwright.ps1
 
 ## Runtime logs
 /Logs/
@@ -47,5 +46,3 @@ ai-keys.json
 ## Saved assistant transcript (local, per-machine).
 conversation.json
 
-# Playwright downloads its browser drivers here; build output, never source.
-.playwright/

@@ -110,7 +110,24 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
 
         using (response)
         {
-            var body = await response.Content.ReadAsStringAsync(CancellationToken.None);
+            string body;
+            try
+            {
+                // The linked token, not CancellationToken.None: a server that sends its headers
+                // and then holds the body open forever used to hang here past every timeout, and
+                // the pet sat on "Pensando..." for the rest of the session with nothing in the
+                // log. The headers arriving are not a promise that the body ever will.
+                body = await response.Content.ReadAsStringAsync(timeout.Token);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "{Provider}: gave up reading the response body", Name);
+                return AskResult.Unreachable("timeout");
+            }
 
             if (!response.IsSuccessStatusCode)
             {
@@ -136,7 +153,21 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
                     : AskResult.BadRequest(detail);
             }
 
-            var answer = ExtractAnswer(body);
+            string? answer;
+            try
+            {
+                answer = ExtractAnswer(body);
+            }
+            catch (Exception ex)
+            {
+                // A 200 is not a promise of JSON. A captive portal, a proxy error page or a
+                // misconfigured base URL all answer 200 with HTML, and JsonDocument.Parse threw
+                // straight through AssistantService and left the bubble stuck. Treat it as this
+                // provider saying something unusable, which is what it is.
+                _logger.LogDebug(ex, "{Provider}: could not parse the response body", Name);
+                return AskResult.Rejected("respuesta no válida");
+            }
+
             if (string.IsNullOrWhiteSpace(answer))
             {
                 _logger.LogDebug("{Provider}: answered with nothing usable", Name);

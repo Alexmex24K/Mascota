@@ -30,6 +30,20 @@ clip explaining the choice.
 `Mascota.png` in the repo root was the very first concept sheet this project
 started from; none of its pixels are used anywhere in the shipped app.
 
+## Credits and licensing
+
+The octopus art is **Elthen's 2D Pixel Art Octopus Sprites**:
+
+- https://elthen.itch.io/2d-pixel-art-octopus-sprites
+- https://www.patreon.com/posts/27430241
+
+It is used here under Elthen's Common Sense License 1.0, which permits using
+the art inside an application but not redistributing the asset itself, edited
+or not. **The original sheet is therefore not included in this repository** —
+only the processed runtime atlas the app loads. If you are building from a
+clone and need the source sheet (to re-slice the atlas, say), download it from
+the links above.
+
 ## Requirements
 
 - Windows 10 or 11

@@ -39,8 +39,38 @@ if ($LASTEXITCODE -ne 0) { throw 'dotnet publish de la app fallo.' }
 Get-ChildItem $publishDir -Filter *.pdb | Remove-Item -Force
 
 Write-Host '=== 2/4  Empaquetando el payload ===' -ForegroundColor Cyan
+
+# Second barrier. The .csproj already keeps ai-keys.json out of a publish, but this zip takes
+# whatever is in $publishDir and hands it to every person who installs the app, so a stray key
+# file here means a leaked API key. The same goes for conversation.json, the local transcript.
+# Belt and braces on purpose: one forgotten flag in the .csproj should not be enough to ship
+# either of them.
+foreach ($secret in @('Config\ai-keys.json', 'ai-keys.json', 'conversation.json')) {
+    $strays = Join-Path $publishDir $secret
+    if (Test-Path $strays) {
+        Write-Host "    Quitando $secret del directorio de publicacion antes de empaquetar" -ForegroundColor Yellow
+        Remove-Item $strays -Force
+    }
+}
+
 if (Test-Path $payloadZip) { Remove-Item $payloadZip -Force }
 Compress-Archive -Path (Join-Path $publishDir '*') -DestinationPath $payloadZip -Force
+
+# And check the result rather than trusting the deletion: read the zip's entry names back and
+# refuse to go on if anything that looks like a key or a transcript made it in.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [System.IO.Compression.ZipFile]::OpenRead($payloadZip)
+try {
+    $leaked = @($zip.Entries | Where-Object { $_.FullName -match 'ai-keys|conversation' } | ForEach-Object { $_.FullName })
+}
+finally {
+    $zip.Dispose()
+}
+if ($leaked.Count -gt 0) {
+    Remove-Item $payloadZip -Force
+    throw "El payload contiene ficheros que no deben distribuirse: $($leaked -join ', '). " +
+          "Se ha borrado el zip. Revisa que no queden claves ni transcripciones en '$publishDir' antes de volver a construir el instalador."
+}
 
 Write-Host '=== 3/4  Compilando el instalador ===' -ForegroundColor Cyan
 if (Test-Path $installerOut) { Remove-Item $installerOut -Recurse -Force }

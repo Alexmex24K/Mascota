@@ -257,6 +257,36 @@ To quit, **right-click the pet** and choose **Exit**.
   (`Media properties changed`, `Accepted/Rejected media thumbnail`) so a
   recurrence is easy to diagnose from `Logs/` with `debugMode` on.
 
+## Not covered here
+
+This README predates roughly half the application. The four features below are
+real and shipping; `GUIA-PARA-IA.md` is where they are actually explained.
+
+**The top drawer and the ceiling gesture.** Tapping the very top edge of the
+screen twice pulls down a small drawer (`FunctionsDrawerWindow`) with the
+pet's extra functions. The gesture is watched by a low-level Win32 mouse hook
+living on its own thread; note it *toggles*, so two taps on an already-open
+drawer close it. See GUIA-PARA-IA.md §6.2 and §6.5.
+
+**"Going home".** One of the drawer's buttons sends the pet home for a preset
+number of minutes (`house.presetMinutes` in `settings.json`, 30 or 120). While
+it is home the whole tick is frozen — this is the one thing that overrides
+every other layer, including proximity reactions. `GoingHome` is the tenth FSM
+state. See GUIA-PARA-IA.md §3.2.
+
+**The AI assistant.** The drawer also opens an input box where you can ask a
+question; the answer comes back in a second bubble over the pet's head, with a
+history window for previous ones. It talks to Groq
+(`assistant.providers` in `settings.json`), and the API key lives in
+`Config/ai-keys.json`, which is never committed — copy
+`ai-keys.example.json` and fill it in, or set the `{NAME}_API_KEY`
+environment variable. See GUIA-PARA-IA.md §4.
+
+**Album art from the internet.** When the media session gives no artwork, the
+now-playing bubble looks the cover up on Deezer and falls back to iTunes,
+behind a circuit breaker, positive and negative caches and a match gate so it
+cannot show the wrong record. See GUIA-PARA-IA.md §4.
+
 ## Project layout
 
 ```

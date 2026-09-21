@@ -293,9 +293,12 @@ state. See GUIA-PARA-IA.md §3.2.
 question; the answer comes back in a second bubble over the pet's head, with a
 history window for previous ones. It talks to Groq
 (`assistant.providers` in `settings.json`), and the API key lives in
-`Config/ai-keys.json`, which is never committed — copy
+`Config/ai-keys.json`, which is never committed and never published — copy
 `ai-keys.example.json` and fill it in, or set the `{NAME}_API_KEY`
-environment variable. See GUIA-PARA-IA.md §4.
+environment variable. **The environment variable wins**: `ApiKeyStore.For`
+reads `{NAME}_API_KEY` (so `GROQ_API_KEY` for the Groq entry) first and only
+falls back to the file, so an exported variable silently overrides whatever
+`ai-keys.json` holds. See GUIA-PARA-IA.md §4.
 
 **Album art from the internet.** When the media session gives no artwork, the
 now-playing bubble looks the cover up on Deezer and falls back to iTunes,

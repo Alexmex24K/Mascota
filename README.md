@@ -19,23 +19,16 @@ again.
 
 The runtime atlas (`DesktopPet/Assets/Sprites/octopus_atlas.png`) is built
 entirely from **"Octopus Sprite Sheet.png"** (Elthen, itch.io), 7 rows of
-32×32 frames — every clip is sliced from that one file:
+32×32 frames — every clip is sliced from that one file.
 
-| Clip | Source row | Used for |
-|---|---|---|
-| `Idle` | row 1 | Default resting pose |
-| `IdleAlt` | row 3 | Second resting pose, alternated at random with `Idle` for idle variety, and reused for the click reaction |
-| `Walk` | row 2 | Movement — mirrored horizontally by the renderer, so it plays the same going either direction |
-| `Emerge` | row 5 | One-shot "coming back up" animation, forced the instant the cursor backs out of `hideDistance` |
-| `Sleep` | row 5 (frames 3-4) | 2-frame breathing bob, sharing `Emerge`'s row — its two lowest, eyes-not-visible frames |
-| `HidePeek` | row 6 | Occasional "still there, watching" variant shown instead of the depth-indexed `Submerge` frame once the cursor has sat still for a while during a hide |
-| `Submerge` | row 7 | The hide/sinking sequence itself, indexed by live cursor distance |
+`DesktopPet/Config/animations.json` is the source of truth for which row and
+column range each clip is sliced from, how many frames it has and how fast it
+plays — the atlas was rebuilt since this README was written, and the table that
+used to sit here no longer matched. Read the JSON; it carries a comment per
+clip explaining the choice.
 
-Row 4 of the sheet (a walk cycle with two hop/squash frames at the end)
-isn't used by anything — it didn't fit any of the current behaviours
-cleanly and was left out rather than forced into a role. `Mascota.png` in
-the repo root was the very first concept sheet this project started from;
-none of its pixels are used anywhere in the shipped app.
+`Mascota.png` in the repo root was the very first concept sheet this project
+started from; none of its pixels are used anywhere in the shipped app.
 
 ## Requirements
 

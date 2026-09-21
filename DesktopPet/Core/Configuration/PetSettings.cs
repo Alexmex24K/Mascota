@@ -199,9 +199,13 @@ public sealed class MusicBubbleSettings
 
 public sealed class ParticleSettings
 {
+    /// <summary>Reserved: no code reads this yet. Kept for the day a state emits particles — see Core/Particles, which is wired up and unused on purpose. Editing it changes nothing today.</summary>
     public double MagicFrequencySeconds { get; set; } = 25.0;
+
     public double SparkleLifetimeSeconds { get; set; } = 1.2;
     public int MaxParticles { get; set; } = 60;
+
+    /// <summary>Reserved: no code reads this yet. Same story as MagicFrequencySeconds.</summary>
     public double AmbientGlowChance { get; set; } = 0.05;
 }
 
@@ -210,6 +214,10 @@ public sealed class BreathingSettings
     public double BreathPeriodSeconds { get; set; } = 2.6;
     public double BreathScaleAmplitude { get; set; } = 0.02;
     public double SwayAmplitudeDegrees { get; set; } = 1.5;
+
+    /// <summary>Reserved: no code reads this yet. There is no blink in the procedural motion — the atlas has no blink frames — so this pair is a placeholder, not a broken feature.</summary>
     public double BlinkMinIntervalSeconds { get; set; } = 2.5;
+
+    /// <summary>Reserved: no code reads this yet. See BlinkMinIntervalSeconds.</summary>
     public double BlinkMaxIntervalSeconds { get; set; } = 7.0;
 }

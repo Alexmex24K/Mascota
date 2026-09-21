@@ -11,8 +11,9 @@ basically touching it — and it gives up running and hides, sinking into
 the water instead, occasionally swapping in a "still watching" peek pose
 the longer the cursor sits still on top of it. Back off, and it plays a
 brief emerging-from-the-water animation before resuming normal behaviour.
-It also reacts to clicks and dozes off after 5 minutes of mouse inactivity,
-waking the instant you move the mouse again.
+It also reacts to clicks and dozes off after two minutes of mouse inactivity
+(the value shipped in `settings.json`), waking the instant you move the mouse
+again.
 
 ## Sprite credit
 
@@ -133,11 +134,15 @@ To quit, **right-click the pet** and choose **Exit**.
     sprite, exactly like the passive hide, not clickable either) followed
     by an `Emerging` playthrough once it's past. Either way it lands facing
     away from the wall, free to resume normal behaviour.
-- **Sleeps when you step away**: after `inactivitySleepSeconds` (default
-  300 = 5 minutes) of the real mouse cursor not moving at all, the pet
+- **Sleeps when you step away**: after `inactivitySleepSeconds` of the real
+  mouse cursor not moving at all, the pet
   force-transitions to Sleeping — bypassing the normal priority gate,
   since "you're away" should always win — and wakes up, just as forcibly,
-  the instant the cursor moves again.
+  the instant the cursor moves again. Two numbers are in play here: the
+  fallback baked into `PetSettings.InactivitySleepSeconds` is **300** (5
+  minutes), used only if the key is missing, while the `settings.json` that
+  actually ships sets it to **120** (2 minutes). What you get out of the box
+  is two minutes.
 - Lightweight physics: walking acceleration/deceleration and screen-edge
   bounce, resolved per-monitor (via Avalonia's `Screens` API), so the pet
   stays within whichever monitor it's currently on. The gravity/jump system

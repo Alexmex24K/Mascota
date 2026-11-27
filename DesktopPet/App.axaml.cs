@@ -159,6 +159,11 @@ public partial class App : Application
 
             var history = _serviceProvider!.GetRequiredService<AssistantHistoryWindow>();
 
+            // Keep the drawer (and therefore the prompt box) open while the user is typing —
+            // clicking inside the text box or button must never dismiss it; only House, History,
+            // Escape, submitting, or explicitly toggling the drawer shuts it.
+            drawer.ShouldStayOpen = () => input.IsOpen;
+
             // Clicking any other drawer option closes sibling panels so two menus never stack on
             // top of each other beneath the bar.
             drawer.HouseOpening += () =>

@@ -174,15 +174,18 @@ public partial class FunctionsDrawerWindow : Window
 
     private static double Smoothstep(double t) => t * t * (3 - 2 * t);
 
+    /// <summary>Optional predicate (wired by App) that keeps the drawer and prompt open while the user is typing.</summary>
+    public Func<bool>? ShouldStayOpen { get; set; }
+
     /// <summary>
     /// Called for every left click on the desktop, wherever it lands. A click that misses the
     /// drawer dismisses it — the same "click away to put it back" the Windows taskbar's own
-    /// auto-hide flyouts have. Clicks while the duration menu is up are left alone: the menu does
-    /// its own light dismiss, and the countdown picks the drawer up again once it closes.
+    /// auto-hide flyouts have. Clicks while the duration menu or the assistant prompt is open are
+    /// left alone so typing and clicking inside the prompt never dismisses it.
     /// </summary>
     public void NotifyGlobalClick(double screenX, double screenY)
     {
-        if (!_isOpen || _isFlyoutOpen || _isAwaitingPetArrival || IsPointOverDrawer(screenX, screenY))
+        if (!_isOpen || _isFlyoutOpen || _isAwaitingPetArrival || ShouldStayOpen?.Invoke() == true || IsPointOverDrawer(screenX, screenY))
         {
             return;
         }
@@ -223,7 +226,7 @@ public partial class FunctionsDrawerWindow : Window
         // having the duration menu open both mean the user is still mid-interaction, and pulling
         // the panel out from under them there would be worse than never hiding it at all.
         var (cursorX, cursorY) = _cursorTracker.GetCursorPosition();
-        if (_isFlyoutOpen || IsPointOverDrawer(cursorX, cursorY))
+        if (_isFlyoutOpen || ShouldStayOpen?.Invoke() == true || IsPointOverDrawer(cursorX, cursorY))
         {
             _unattendedSeconds = 0;
             return;

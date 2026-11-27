@@ -203,10 +203,11 @@ public partial class AssistantSetupWindow : Window
         _effortPicker.SelectedIndex = effortIdx >= 0 ? effortIdx : 0;
     }
 
-    private void SetModelList(IReadOnlyList<string> models, string? preferredModel)
+    private void SetModelList(IReadOnlyList<string> models, string? preferredModel, bool strict = false)
     {
         var list = models.Count > 0 ? models.ToList() : new List<string> { _selectedProvider.Model };
-        if (!string.IsNullOrWhiteSpace(preferredModel) &&
+        if (!strict &&
+            !string.IsNullOrWhiteSpace(preferredModel) &&
             !list.Any(m => string.Equals(m, preferredModel, StringComparison.OrdinalIgnoreCase)))
         {
             list.Insert(0, preferredModel);
@@ -268,7 +269,7 @@ public partial class AssistantSetupWindow : Window
                 return;
             }
 
-            SetModelList(models, SelectedModel());
+            SetModelList(models, SelectedModel(), strict: true);
             _modelsHint.Text = $"{models.Count} modelos habilitados para este token.";
         }
         catch (OperationCanceledException)

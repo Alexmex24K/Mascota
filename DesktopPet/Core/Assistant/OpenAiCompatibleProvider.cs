@@ -98,7 +98,7 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
             }
 
             var body = await response.Content.ReadAsStringAsync(timeout.Token);
-            return ParseChatModels(body);
+            return ParseChatModels(body, Name);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -111,7 +111,30 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
         }
     }
 
-    internal static IReadOnlyList<string> ParseChatModels(string body)
+    /// <summary>
+    /// Priority order for the top 3 lightweight Gemini models when filtering the token's enabled
+    /// catalogue, newest and fastest first.
+    /// </summary>
+    private static readonly string[] GeminiLightweightPriority =
+    {
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-3.1-flash-lite",
+        "gemini-2.5-flash-lite",
+        "gemini-2.5-flash",
+        "gemini-2.0-flash-lite",
+        "gemini-2.0-flash",
+    };
+
+    private static readonly string[] Gemini4Priority =
+    {
+        "gemini-4-hydrogen",
+        "gemini-4-neon",
+        "gemini-4-carbon",
+    };
+
+    internal static IReadOnlyList<string> ParseChatModels(string body, string providerName = "")
     {
         using var doc = JsonDocument.Parse(body);
         if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
@@ -143,8 +166,82 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
             models.Add(id);
         }
 
+        if (string.Equals(providerName, "gemini", StringComparison.OrdinalIgnoreCase))
+        {
+            return FilterGeminiCurated(models);
+        }
+
         models.Sort(StringComparer.OrdinalIgnoreCase);
         return models;
+    }
+
+    /// <summary>
+    /// Keeps only the new Gemini 4 family plus the top 3 lightweight models that are actually
+    /// enabled for the caller's token, avoiding dozens of legacy/preview entries in the dropdown.
+    /// </summary>
+    private static IReadOnlyList<string> FilterGeminiCurated(List<string> enabledModels)
+    {
+        var result = new List<string>();
+        var added = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // 1. All enabled Gemini 4 models (canonical order first, then any other gemini-4* variants)
+        foreach (var preferred in Gemini4Priority)
+        {
+            var match = enabledModels.Find(m => string.Equals(m, preferred, StringComparison.OrdinalIgnoreCase));
+            if (match is not null && added.Add(match))
+            {
+                result.Add(match);
+            }
+        }
+
+        foreach (var model in enabledModels)
+        {
+            if (model.StartsWith("gemini-4", StringComparison.OrdinalIgnoreCase) && added.Add(model))
+            {
+                result.Add(model);
+            }
+        }
+
+        // 2. Top 3 enabled lightweight models
+        var lightCount = 0;
+        foreach (var preferred in GeminiLightweightPriority)
+        {
+            if (lightCount >= 3)
+            {
+                break;
+            }
+
+            var match = enabledModels.Find(m =>
+                string.Equals(m, preferred, StringComparison.OrdinalIgnoreCase) ||
+                m.StartsWith(preferred + "-", StringComparison.OrdinalIgnoreCase));
+            if (match is not null && added.Add(match))
+            {
+                result.Add(match);
+                lightCount++;
+            }
+        }
+
+        // Fallback: if the token has other flash/lite models not in the known list, fill up to 3
+        if (lightCount < 3)
+        {
+            foreach (var model in enabledModels)
+            {
+                if (lightCount >= 3)
+                {
+                    break;
+                }
+
+                if ((model.Contains("flash-lite", StringComparison.OrdinalIgnoreCase) ||
+                     model.Contains("flash", StringComparison.OrdinalIgnoreCase)) &&
+                    added.Add(model))
+                {
+                    result.Add(model);
+                    lightCount++;
+                }
+            }
+        }
+
+        return result;
     }
 
     private static bool IsChatModelId(string id)

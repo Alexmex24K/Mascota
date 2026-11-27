@@ -22,17 +22,23 @@ public sealed class AssistantModelsAndPrefsTests
     }
 
     [Fact]
-    public async Task ListModelsAsync_StripsGeminiPrefixAndFiltersNonChatModels()
+    public async Task ListModelsAsync_Gemini_KeepsOnlyGemini4AndTop3Lightweight()
     {
         var json = """
         {
           "data": [
+            { "id": "models/gemini-4-carbon" },
+            { "id": "models/gemini-4-hydrogen" },
+            { "id": "models/gemini-4-neon" },
+            { "id": "models/gemini-3.5-flash-lite" },
+            { "id": "models/gemini-3.8-flash" },
+            { "id": "models/gemini-3.1-flash-lite" },
             { "id": "models/gemini-2.5-flash" },
             { "id": "models/gemini-2.5-pro" },
+            { "id": "models/gemini-2.0-flash" },
             { "id": "models/text-embedding-004" },
             { "id": "models/imagen-3.0-generate-002" },
-            { "id": "models/veo-2.0-generate-001" },
-            { "id": "gemini-2.0-flash" }
+            { "id": "models/veo-2.0-generate-001" }
           ]
         }
         """;
@@ -55,7 +61,16 @@ public sealed class AssistantModelsAndPrefsTests
 
         var models = await provider.ListModelsAsync("fake-gemini-key", CancellationToken.None);
 
-        Assert.Equal(["gemini-2.0-flash", "gemini-2.5-flash", "gemini-2.5-pro"], models);
+        Assert.Equal(
+            [
+                "gemini-4-hydrogen",
+                "gemini-4-neon",
+                "gemini-4-carbon",
+                "gemini-3.5-flash-lite",
+                "gemini-3.8-flash",
+                "gemini-3.1-flash-lite",
+            ],
+            models);
     }
 
     [Fact]

@@ -8,13 +8,19 @@ using Microsoft.Extensions.Logging;
 
 namespace DesktopPet.Core.Assistant;
 
-/// <summary>What came back from asking, ready to put in a bubble.</summary>
 /// <summary>
 /// A reply on its way to the bubble. <paramref name="Question"/> rides along so that an answer too
 /// long for the frame can offer a search for what was actually asked, rather than the bubble having
-/// to invent a topic from the truncated text.
+/// to invent a topic from the truncated text. When <paramref name="LinkWasVerified"/> is true,
+/// <paramref name="VerifiedLink"/> has already been extracted and reachability-checked.
 /// </summary>
-public sealed record AssistantAnswer(bool Ok, string Text, string? ProviderName, string Question = "");
+public sealed record AssistantAnswer(
+    bool Ok,
+    string Text,
+    string? ProviderName,
+    string Question = "",
+    AnswerLink? VerifiedLink = null,
+    bool LinkWasVerified = false);
 
 /// <summary>
 /// Asks the configured providers in order until one answers, remembers both halves of the
@@ -26,17 +32,20 @@ public sealed class AssistantService
     private readonly IReadOnlyList<IAssistantProvider> _providers;
     private readonly ConversationStore _store;
     private readonly AssistantSettings _settings;
+    private readonly IAnswerLinkValidator _linkValidator;
     private readonly ILogger<AssistantService> _logger;
 
     public AssistantService(
         IEnumerable<IAssistantProvider> providers,
         ConversationStore store,
         IConfigurationService config,
+        IAnswerLinkValidator linkValidator,
         ILogger<AssistantService> logger)
     {
         _providers = providers.ToArray();
         _store = store;
         _settings = config.Settings.Assistant;
+        _linkValidator = linkValidator;
         _logger = logger;
 
         var configured = _providers.Where(p => p.IsConfigured).Select(p => p.Name).ToArray();
@@ -113,7 +122,19 @@ public sealed class AssistantService
                     _logger.LogInformation("{Provider} answered in {Chars} characters", provider.Name, result.Answer.Length);
                     _store.Append(ChatTurn.FromUser(prompt));
                     _store.Append(ChatTurn.FromAssistant(result.Answer));
-                    return new AssistantAnswer(true, result.Answer, provider.Name, prompt);
+
+                    var (body, candidateLink) = AnswerLinks.Extract(result.Answer);
+                    AnswerLink? verifiedLink = null;
+                    if (candidateLink is not null)
+                    {
+                        var reachable = await _linkValidator.IsReachableAsync(candidateLink.Url, token);
+                        verifiedLink = reachable
+                            ? candidateLink
+                            : AnswerLinks.SearchFor(prompt, _settings.SearchUrlTemplate);
+                    }
+
+                    var displayText = body.Length > 0 ? body : result.Answer.Trim();
+                    return new AssistantAnswer(true, displayText, provider.Name, prompt, verifiedLink, LinkWasVerified: true);
 
                 case AskOutcome.NotConfigured:
                     // Silent: an unconfigured provider is a deliberate gap, not a fault worth reporting.

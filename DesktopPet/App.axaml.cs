@@ -303,6 +303,7 @@ public partial class App : Application
                 .ToArray();
         });
 
+        services.AddSingleton<IAnswerLinkValidator, AnswerLinkValidator>();
         services.AddSingleton<AssistantService>();
         services.AddSingleton<AssistantInputWindow>();
         services.AddSingleton<AssistantBubbleWindow>();

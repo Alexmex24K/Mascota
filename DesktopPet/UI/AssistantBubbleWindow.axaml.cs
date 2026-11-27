@@ -112,10 +112,13 @@ public partial class AssistantBubbleWindow : Window
     {
         var assistant = _settings.Assistant;
 
-        // Only a real reply can carry a source. The failure messages are the app's own words, and
-        // offering to search the web for "no pude responder ahora mismo" would be nonsense.
+        // Only a real reply can carry a source. When AssistantService already extracted and
+        // reachability-checked the link, reuse that result rather than re-extracting an unverified
+        // URL on the UI thread.
         var (body, link) = answer.Ok
-            ? AnswerLinks.Extract(answer.Text)
+            ? (answer.LinkWasVerified
+                ? (answer.Text, answer.VerifiedLink)
+                : AnswerLinks.Extract(answer.Text))
             : (answer.Text, null);
 
         if (body.Length == 0)

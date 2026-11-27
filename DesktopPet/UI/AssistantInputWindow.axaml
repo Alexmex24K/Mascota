@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:DesktopPet.UI"
         x:Class="DesktopPet.UI.AssistantInputWindow"
         Title="DesktopPet Ask"
         SystemDecorations="None"
@@ -10,28 +11,46 @@
         Topmost="True"
         WindowStartupLocation="Manual"
         SizeToContent="Manual"
-        Width="420"
-        Height="112">
-    <Border Background="#3a2252" BorderBrush="#231237" BorderThickness="2" Padding="10">
-        <DockPanel LastChildFill="True">
+        Width="432"
+        Height="120">
+    <Window.Styles>
+        <Style Selector="Button.pixelSend">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Background" Value="#8b5fd1" />
+            <Setter Property="Foreground" Value="#ffffff" />
+            <Setter Property="BorderBrush" Value="#140920" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.pixelSend:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#a379e6" />
+            <Setter Property="BorderBrush" Value="#c59bff" />
+        </Style>
+        <Style Selector="Button.pixelSend:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="#6c45ad" />
+        </Style>
+    </Window.Styles>
+
+    <Panel>
+        <ui:PixelPanelCanvas />
+        <DockPanel Margin="14,12,14,12" LastChildFill="True">
 
             <TextBlock Name="StatusText"
                        DockPanel.Dock="Bottom"
-                       Margin="2,6,2,0"
+                       Margin="2,7,2,0"
                        FontFamily="Consolas"
                        FontSize="11"
-                       Foreground="#a894be"
+                       Foreground="#cbb4e8"
                        Text="Enter para enviar · Esc para cerrar" />
 
             <Button Name="SendButton"
+                    Classes="pixelSend"
                     DockPanel.Dock="Right"
                     Margin="8,0,0,0"
-                    Width="72"
-                    Background="#966ec8"
-                    Foreground="White"
-                    BorderThickness="0"
-                    CornerRadius="0"
-                    Cursor="Hand"
+                    Width="84"
                     Content="Enviar" />
 
             <TextBox Name="PromptBox"
@@ -40,13 +59,15 @@
                      Watermark="Preguntale algo al pulpo..."
                      FontFamily="Consolas"
                      FontSize="13"
-                     Background="#231237"
-                     Foreground="#ece4f6"
-                     CaretBrush="#966ec8"
-                     SelectionBrush="#4a2d68"
-                     BorderThickness="0"
-                     Padding="8,6" />
+                     Background="#1b0d2d"
+                     Foreground="#f4eeff"
+                     CaretBrush="#c59bff"
+                     SelectionBrush="#523478"
+                     BorderBrush="#140920"
+                     BorderThickness="2"
+                     CornerRadius="0"
+                     Padding="10,7" />
 
         </DockPanel>
-    </Border>
+    </Panel>
 </Window>

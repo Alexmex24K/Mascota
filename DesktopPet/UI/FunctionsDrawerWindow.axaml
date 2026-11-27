@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:DesktopPet.UI"
         x:Class="DesktopPet.UI.FunctionsDrawerWindow"
         Title="DesktopPet Functions"
         SystemDecorations="None"
@@ -10,57 +11,119 @@
         Topmost="True"
         WindowStartupLocation="Manual"
         SizeToContent="Manual"
-        Width="164"
+        Width="180"
         Height="60">
     <Window.Styles>
-        <!-- One look for every slot: the icon carries the meaning, the bar carries the colour. -->
-        <Style Selector="Button.slot">
-            <Setter Property="Width" Value="40" />
-            <Setter Property="Height" Value="40" />
-            <Setter Property="Margin" Value="0,4,0,0" />
+        <!-- Strip Avalonia's default grey rounded Fluent flyout chrome so our pixel-art frame shines cleanly. -->
+        <Style Selector="FlyoutPresenter">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MaxWidth" Value="260" />
+        </Style>
+
+        <!-- Pixel-art inventory slot buttons inside the top drawer -->
+        <Style Selector="Button.slot">
+            <Setter Property="Width" Value="42" />
+            <Setter Property="Height" Value="42" />
+            <Setter Property="Margin" Value="0,6,0,0" />
+            <Setter Property="Background" Value="#211036" />
+            <Setter Property="BorderBrush" Value="#140920" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="3" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="VerticalAlignment" Value="Top" />
         </Style>
         <Style Selector="Button.slot:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#4a2d68" />
+            <Setter Property="Background" Value="#4e2f78" />
+            <Setter Property="BorderBrush" Value="#b88ef2" />
         </Style>
+        <Style Selector="Button.slot:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="#3a205c" />
+            <Setter Property="BorderBrush" Value="#7c56b0" />
+        </Style>
+
+        <!-- Pixel-art RPG menu options inside the House flyout -->
         <Style Selector="Button.menu">
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="Background" Value="#3a2252" />
-            <Setter Property="Foreground" Value="White" />
-            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Background" Value="#2e1947" />
+            <Setter Property="Foreground" Value="#f4eeff" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="2,0,0,0" />
             <Setter Property="CornerRadius" Value="0" />
-            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.menu:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#4e2f78" />
+            <Setter Property="BorderBrush" Value="#c59bff" />
+            <Setter Property="TextBlock.Foreground" Value="#ffffff" />
+        </Style>
+        <Style Selector="Button.menu:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="#3a205c" />
+        </Style>
+
+        <Style Selector="Button.pixelCta">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Background" Value="#8b5fd1" />
+            <Setter Property="Foreground" Value="#ffffff" />
+            <Setter Property="BorderBrush" Value="#140920" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.pixelCta:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#a379e6" />
+            <Setter Property="BorderBrush" Value="#c59bff" />
         </Style>
     </Window.Styles>
 
     <Panel Name="DrawerHost">
-        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Top">
+        <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Top">
 
             <Button Name="HouseButton" Classes="slot" ToolTip.Tip="Mandar a la casa">
                 <Image Name="house_iconImage" RenderOptions.BitmapInterpolationMode="None" />
                 <Button.Flyout>
-                    <Flyout Placement="Bottom" ShowMode="Transient">
-                        <StackPanel Width="150" Spacing="1" Background="#231237">
-                            <StackPanel Name="SendAwayPanel" Spacing="1">
-                                <Button Name="Preset1Button" Classes="menu" Content="30 min" />
-                                <Button Name="Preset2Button" Classes="menu" Content="2 h" />
-                                <Button Name="CustomButton" Classes="menu" Content="Personalizado..." />
-                                <StackPanel Name="CustomInputPanel" Orientation="Horizontal" IsVisible="False"
-                                            Background="#231237" Spacing="4" Margin="10,4">
-                                    <NumericUpDown Name="CustomMinutesInput" Width="90" Minimum="1" Maximum="1440" Value="15"
-                                                   FormatString="0" ShowButtonSpinner="True" Background="#3a2252" Foreground="White" BorderThickness="0" />
-                                    <Button Name="CustomConfirmButton" Content="OK" Background="#966ec8" Foreground="White" BorderThickness="0" CornerRadius="0" Padding="8,4" />
+                    <Flyout Placement="Bottom" VerticalOffset="4" ShowMode="Transient">
+                        <Panel Width="192">
+                            <ui:PixelPanelCanvas />
+                            <StackPanel Margin="9" Spacing="2">
+                                <TextBlock Text="CASA DEL PULPO"
+                                           FontFamily="Consolas" FontSize="10" FontWeight="Bold"
+                                           Foreground="#b88ef2"
+                                           Margin="8,2,8,4" />
+                                <Rectangle Height="2" Fill="#523478" Margin="4,0,4,4" />
+
+                                <StackPanel Name="SendAwayPanel" Spacing="2">
+                                    <Button Name="Preset1Button" Classes="menu" Content="30 min" />
+                                    <Button Name="Preset2Button" Classes="menu" Content="2 h" />
+                                    <Button Name="CustomButton" Classes="menu" Content="Personalizado..." />
+                                    <StackPanel Name="CustomInputPanel" Orientation="Horizontal" IsVisible="False"
+                                                Background="#1b0d2d" Spacing="6" Margin="4,4,4,4">
+                                        <NumericUpDown Name="CustomMinutesInput" Width="106" Minimum="1" Maximum="1440" Value="15"
+                                                       FormatString="0" ShowButtonSpinner="True"
+                                                       FontFamily="Consolas" FontSize="12"
+                                                       Background="#1b0d2d" Foreground="#f4eeff"
+                                                       BorderBrush="#523478" BorderThickness="2" CornerRadius="0" />
+                                        <Button Name="CustomConfirmButton" Classes="pixelCta" Content="OK" />
+                                    </StackPanel>
+                                    <Rectangle Height="2" Fill="#523478" Margin="4,4" />
+                                    <Button Name="IndefiniteButton" Classes="menu" Content="Hasta que la saques" />
                                 </StackPanel>
-                                <Rectangle Height="1" Fill="#966ec8" Margin="0,2" />
-                                <Button Name="IndefiniteButton" Classes="menu" Content="Hasta que la saques" />
+
+                                <Button Name="ReturnButton" Classes="menu" Content="Sacar de la casa" IsVisible="False" />
                             </StackPanel>
-                            <Button Name="ReturnButton" Classes="menu" Content="Sacar de la casa" IsVisible="False" />
-                        </StackPanel>
+                        </Panel>
                     </Flyout>
                 </Button.Flyout>
             </Button>

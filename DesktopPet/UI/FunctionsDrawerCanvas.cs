@@ -1,59 +1,19 @@
-using System;
-using System.IO;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
 
 namespace DesktopPet.UI;
 
 /// <summary>
-/// Draws the drawer's pixel-art background: a flat purple bar flush against the top of the
-/// screen with a two-step pixelated corner cut at the bottom (no smooth/anti-aliased rounding —
-/// same "every corner pixel stays a square block" rule <see cref="MusicBubbleCanvas"/> follows).
-///
-/// Background only. The slot icons live inside their own buttons in the XAML rather than being
-/// painted here, so hit-testing and hover states come free and adding a slot is one more button
-/// instead of another hand-placed rectangle.
+/// Draws the drawer's 16-bit pixel-art bar flush against the top edge of the screen using
+/// <see cref="PixelArtFrame.DrawPanel"/> so it shares the exact same outline, stepped corners,
+/// bevel highlights, and palette as the speech bubbles and input panel.
 /// </summary>
 public sealed class FunctionsDrawerCanvas : Control
 {
-    private const double CornerStepSize = 6.0;
-
-    private static readonly IBrush FillBrush = new SolidColorBrush(Color.FromRgb(0x3a, 0x22, 0x52));
-    private static readonly IBrush ShadowBrush = new SolidColorBrush(Color.FromRgb(0x23, 0x12, 0x37));
-    private static readonly IBrush AccentBrush = new SolidColorBrush(Color.FromRgb(0x96, 0x6e, 0xc8));
-
     public override void Render(DrawingContext context)
     {
         base.Render(context);
-
-        var w = Bounds.Width;
-        var h = Bounds.Height;
-        if (w <= 0 || h <= 0)
-        {
-            return;
-        }
-
-        var cornerBandHeight = Math.Min(h, CornerStepSize * 2);
-        var flatHeight = h - cornerBandHeight;
-
-        context.DrawRectangle(FillBrush, null, new Rect(0, 0, w, flatHeight));
-
-        using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.None }))
-        {
-            var inset1 = Math.Min(w / 2.0, CornerStepSize);
-            context.DrawRectangle(FillBrush, null, new Rect(inset1, flatHeight, Math.Max(0, w - inset1 * 2), CornerStepSize));
-
-            var inset2 = Math.Min(w / 2.0, CornerStepSize * 2);
-            context.DrawRectangle(FillBrush, null, new Rect(inset2, flatHeight + CornerStepSize, Math.Max(0, w - inset2 * 2), CornerStepSize));
-        }
-
-        // Bottom shadow edge, inset past the corner steps so it doesn't cut across them.
-        var shadowInset = Math.Min(w / 2.0, CornerStepSize * 2);
-        context.DrawRectangle(ShadowBrush, null, new Rect(shadowInset, h - 2, Math.Max(0, w - shadowInset * 2), 2));
-
-        // Thin top highlight, matching the beveled-panel emboss style used elsewhere in the app.
-        context.DrawRectangle(AccentBrush, null, new Rect(0, 0, w, 1));
+        PixelArtFrame.DrawPanel(context, new Rect(0, 0, Bounds.Width, Bounds.Height), dockedTop: true);
     }
 }

@@ -17,10 +17,11 @@ namespace DesktopPet.UI;
 /// </summary>
 public partial class AssistantHistoryWindow : Window
 {
-    private static readonly IBrush QuestionBrush = new SolidColorBrush(Color.FromRgb(0xd6, 0xbe, 0xeb));
-    private static readonly IBrush AnswerBrush = new SolidColorBrush(Color.FromRgb(0xec, 0xe4, 0xf6));
-    private static readonly IBrush StampBrush = new SolidColorBrush(Color.FromRgb(0x85, 0x75, 0x9a));
-    private static readonly IBrush CardBrush = new SolidColorBrush(Color.FromRgb(0x2a, 0x1a, 0x40));
+    private static readonly IBrush QuestionBrush = new SolidColorBrush(Color.FromRgb(0xc5, 0x9b, 0xff));
+    private static readonly IBrush AnswerBrush = new SolidColorBrush(Color.FromRgb(0xf4, 0xee, 0xff));
+    private static readonly IBrush StampBrush = new SolidColorBrush(Color.FromRgb(0x98, 0x80, 0xb8));
+    private static readonly IBrush CardBrush = new SolidColorBrush(Color.FromRgb(0x21, 0x10, 0x36));
+    private static readonly IBrush CardBorderBrush = new SolidColorBrush(Color.FromRgb(0x14, 0x09, 0x20));
 
     private readonly ConversationStore _store;
     private readonly StackPanel _entries;
@@ -110,6 +111,8 @@ public partial class AssistantHistoryWindow : Window
         return new Border
         {
             Background = CardBrush,
+            BorderBrush = CardBorderBrush,
+            BorderThickness = new Thickness(2),
             Padding = new Thickness(12, 10),
             Child = stack,
             HorizontalAlignment = HorizontalAlignment.Stretch,

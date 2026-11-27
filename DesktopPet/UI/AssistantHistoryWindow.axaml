@@ -1,38 +1,74 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:DesktopPet.UI"
         x:Class="DesktopPet.UI.AssistantHistoryWindow"
         Title="Respuestas anteriores"
         SystemDecorations="None"
-        Background="#231237"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
         CanResize="False"
         ShowInTaskbar="False"
         Topmost="True"
         WindowStartupLocation="CenterScreen"
-        Width="560"
-        Height="480">
-    <Border BorderBrush="#966ec8" BorderThickness="2">
-        <DockPanel LastChildFill="True">
+        Width="564"
+        Height="486">
+    <Window.Styles>
+        <Style Selector="Button.pixelBtn">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Background" Value="#3e245e" />
+            <Setter Property="Foreground" Value="#f4eeff" />
+            <Setter Property="BorderBrush" Value="#140920" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.pixelBtn:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#553282" />
+            <Setter Property="BorderBrush" Value="#c59bff" />
+        </Style>
+        <Style Selector="Button.pixelPrimary">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Background" Value="#8b5fd1" />
+            <Setter Property="Foreground" Value="#ffffff" />
+            <Setter Property="BorderBrush" Value="#140920" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.pixelPrimary:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#a379e6" />
+            <Setter Property="BorderBrush" Value="#c59bff" />
+        </Style>
+    </Window.Styles>
 
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Background="#3a2252">
+    <Panel>
+        <ui:PixelPanelCanvas />
+        <DockPanel Margin="9" LastChildFill="True">
+
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Background="#3e245e">
                 <TextBlock Grid.Column="0"
-                           Text="Respuestas anteriores"
-                           FontFamily="Consolas" FontSize="14" FontWeight="Bold"
-                           Foreground="#ece4f6"
+                           Text="HISTORIAL DE RESPUESTAS"
+                           FontFamily="Consolas" FontSize="13" FontWeight="Bold"
+                           Foreground="#f4eeff"
                            VerticalAlignment="Center"
                            Margin="12,10" />
-                <Button Grid.Column="1" Name="ClearButton" Content="Borrar todo"
-                        Background="#4a2d68" Foreground="#d6beeb" BorderThickness="0" CornerRadius="0"
-                        Padding="10,6" Margin="0,8,8,8" Cursor="Hand" />
-                <Button Grid.Column="2" Name="CloseButton" Content="Cerrar"
-                        Background="#966ec8" Foreground="White" BorderThickness="0" CornerRadius="0"
-                        Padding="14,6" Margin="0,8,10,8" Cursor="Hand" />
+                <Button Grid.Column="1" Name="ClearButton" Classes="pixelBtn" Content="Borrar todo"
+                        Padding="10,6" Margin="0,7,8,7" />
+                <Button Grid.Column="2" Name="CloseButton" Classes="pixelPrimary" Content="Cerrar"
+                        Padding="14,6" Margin="0,7,10,7" />
             </Grid>
+
+            <Rectangle DockPanel.Dock="Top" Height="3" Fill="#140920" />
 
             <TextBlock Name="EmptyLabel"
                        DockPanel.Dock="Top"
                        Text="Todavia no has preguntado nada."
                        FontFamily="Consolas" FontSize="12"
-                       Foreground="#85759a"
+                       Foreground="#9880b8"
                        Margin="14,16"
                        IsVisible="False" />
 
@@ -41,5 +77,5 @@
             </ScrollViewer>
 
         </DockPanel>
-    </Border>
+    </Panel>
 </Window>

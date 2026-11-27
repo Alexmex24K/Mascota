@@ -72,68 +72,9 @@ public partial class App : Application
 
             SetupTrayIcon(mainWindow);
             SetupFunctionsDrawer();
-
-            if (desktop.Args?.Any(a => string.Equals(a, "--demo", StringComparison.OrdinalIgnoreCase)) == true)
-            {
-                _ = RunGuidedDemoAsync();
-            }
         }
 
         base.OnFrameworkInitializationCompleted();
-    }
-
-    /// <summary>
-    /// Built-in visual walkthrough (<c>DesktopPet.exe --demo</c>) that showcases every UI surface
-    /// and particle effect one by one on screen so the user can watch without touching the mouse.
-    /// </summary>
-    private async System.Threading.Tasks.Task RunGuidedDemoAsync()
-    {
-        var drawer = _serviceProvider!.GetRequiredService<FunctionsDrawerWindow>();
-        var music = _serviceProvider!.GetRequiredService<MusicBubbleWindow>();
-        var bubble = _serviceProvider!.GetRequiredService<AssistantBubbleWindow>();
-        var history = _serviceProvider!.GetRequiredService<AssistantHistoryWindow>();
-        var engine = _serviceProvider!.GetRequiredService<PetEngineService>();
-
-        // 1. Drawer bar + 16x16 icons
-        await System.Threading.Tasks.Task.Delay(1200);
-        drawer.OpenDrawer();
-
-        // 2. House flyout menu
-        await System.Threading.Tasks.Task.Delay(2500);
-        drawer.OpenHouseMenu();
-
-        // 3. Switch to Ask input (proves House menu closes with zero overlap)
-        await System.Threading.Tasks.Task.Delay(3000);
-        drawer.TriggerAsk();
-
-        // 4. Switch to History window (proves Ask input collapses cleanly)
-        await System.Threading.Tasks.Task.Delay(3000);
-        drawer.TriggerHistory();
-
-        await System.Threading.Tasks.Task.Delay(2800);
-        history.Hide();
-
-        // 5. Now-Playing music bubble
-        await System.Threading.Tasks.Task.Delay(600);
-        music.ShowDemoTrack(new MediaTrackInfo("Octopus's Garden", "The Beatles", "Abbey Road", null));
-
-        // 6. Assistant dialog bubble (proves music bubble retracts without overlapping)
-        await System.Threading.Tasks.Task.Delay(3500);
-        bubble.Show(new AssistantAnswer(
-            Ok: true,
-            Text: "Los pulpos tienen tres corazones y sangre azul basada en cobre. Este bocadillo comparte la cuadricula exacta de 2px del sprite.",
-            ProviderName: "demo",
-            Question: "pulpos",
-            VerifiedLink: new AnswerLink("https://www.nationalgeographic.com", "Abrir nationalgeographic.com en el navegador"),
-            LinkWasVerified: true));
-
-        // 7. Pixel-art water splash & rising bubbles (Hiding -> Emerging)
-        await System.Threading.Tasks.Task.Delay(4500);
-        bubble.Dismiss();
-        await System.Threading.Tasks.Task.Delay(600);
-        engine.StateMachine.ForceTransition(PetStateId.Hiding, new StateParameters { Duration = double.MaxValue });
-        await System.Threading.Tasks.Task.Delay(2600);
-        engine.StateMachine.ForceTransition(PetStateId.Emerging);
     }
 
     /// <summary>

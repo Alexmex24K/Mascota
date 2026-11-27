@@ -137,9 +137,6 @@ public partial class MusicBubbleWindow : Window
         _logger.LogDebug("Filled in late artwork for {Title}", track.Title);
     }
 
-    /// <summary>Shows a sample track directly (used by --demo).</summary>
-    public void ShowDemoTrack(MediaTrackInfo track) => ShowTrack(track);
-
     private void ShowTrack(MediaTrackInfo track)
     {
         if (!_bubbles.TryBeginMusic())

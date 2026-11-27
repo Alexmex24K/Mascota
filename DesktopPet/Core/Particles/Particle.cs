@@ -4,6 +4,8 @@ public enum ParticleKind
 {
     Sparkle,
     Glow,
+    Bubble,
+    Splash,
 }
 
 /// <summary>A single lightweight visual particle in local (window) space.</summary>

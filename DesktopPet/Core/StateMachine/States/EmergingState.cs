@@ -14,6 +14,8 @@ public sealed class EmergingState : OneShotStateBase
 
     public override void Enter(PetContext context, StateParameters parameters)
     {
+        context.Particles.EmitSplashBurst(0, 10, 7);
+
         // Almost every entry into this state interrupts a descent that never finished — the
         // cursor touched the hitbox and pulled straight back out. Start the ascent from the
         // depth actually reached rather than from the bottom, or the pet drops to fully

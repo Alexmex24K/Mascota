@@ -59,12 +59,59 @@ public sealed class ParticleSystem : IParticleSystem
         });
     }
 
+    public void EmitBubble(double originX, double originY)
+    {
+        var settings = _config.Settings.Particles;
+        if (_particles.Count >= settings.MaxParticles)
+        {
+            return;
+        }
+
+        _particles.Add(new Particle
+        {
+            X = originX + (_random.NextDouble() * 16 - 8),
+            Y = originY,
+            VelocityX = _random.NextDouble() * 14 - 7,
+            VelocityY = -(18 + _random.NextDouble() * 18),
+            MaxLife = settings.SparkleLifetimeSeconds * (1.1 + _random.NextDouble() * 0.6),
+            Size = 4 + _random.NextDouble() * 4,
+            Kind = ParticleKind.Bubble,
+        });
+    }
+
+    public void EmitSplashBurst(double originX, double originY, int count)
+    {
+        var settings = _config.Settings.Particles;
+        for (var i = 0; i < count && _particles.Count < settings.MaxParticles; i++)
+        {
+            // Fan upward in an arc (-150° to -30°) so droplets pop out of the waterline.
+            var angle = -Math.PI * (0.18 + _random.NextDouble() * 0.64);
+            var speed = 35 + _random.NextDouble() * 55;
+            _particles.Add(new Particle
+            {
+                X = originX + (_random.NextDouble() * 10 - 5),
+                Y = originY,
+                VelocityX = Math.Cos(angle) * speed,
+                VelocityY = Math.Sin(angle) * speed,
+                MaxLife = settings.SparkleLifetimeSeconds * (0.45 + _random.NextDouble() * 0.35),
+                Size = 3 + _random.NextDouble() * 2.5,
+                Kind = ParticleKind.Splash,
+            });
+        }
+    }
+
     public void Update(double deltaSeconds)
     {
         for (var i = _particles.Count - 1; i >= 0; i--)
         {
             var particle = _particles[i];
             particle.Age += deltaSeconds;
+
+            if (particle.Kind == ParticleKind.Splash)
+            {
+                particle.VelocityY += 180.0 * deltaSeconds;
+            }
+
             particle.X += particle.VelocityX * deltaSeconds;
             particle.Y += particle.VelocityY * deltaSeconds;
 

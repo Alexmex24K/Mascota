@@ -12,5 +12,7 @@ public interface IParticleSystem
 
     void EmitSparkleBurst(double originX, double originY, int count);
     void EmitGlow(double originX, double originY);
+    void EmitBubble(double originX, double originY);
+    void EmitSplashBurst(double originX, double originY, int count);
     void Update(double deltaSeconds);
 }

@@ -23,6 +23,9 @@ public sealed class PetCanvas : Control
     private static readonly IBrush ShadowBrush = new SolidColorBrush(Color.FromArgb(140, 20, 10, 30));
     private static readonly IBrush SparkleBrush = new SolidColorBrush(Color.FromArgb(230, 255, 245, 200));
     private static readonly IBrush GlowBrush = new SolidColorBrush(Color.FromArgb(90, 190, 140, 255));
+    private static readonly IBrush BubbleFillBrush = new SolidColorBrush(Color.FromArgb(85, 165, 225, 255));
+    private static readonly IPen BubbleRimPen = new Pen(new SolidColorBrush(Color.FromArgb(200, 230, 248, 255)), 1.0);
+    private static readonly IBrush SplashBrush = new SolidColorBrush(Color.FromArgb(215, 140, 215, 255));
 
     public PetEngineService? Engine { get; set; }
     public SpriteAtlas? Atlas { get; set; }
@@ -213,13 +216,18 @@ public sealed class PetCanvas : Control
         foreach (var particle in Engine!.Particles.ActiveParticles)
         {
             var opacity = Math.Clamp(1.0 - particle.LifeRatio, 0, 1);
-            var brush = particle.Kind == ParticleKind.Sparkle ? SparkleBrush : GlowBrush;
-            var size = particle.Kind == ParticleKind.Glow ? particle.Size * (1 + particle.LifeRatio) : particle.Size;
+            var (brush, pen, size) = particle.Kind switch
+            {
+                ParticleKind.Bubble => (BubbleFillBrush, BubbleRimPen, particle.Size),
+                ParticleKind.Splash => (SplashBrush, (IPen?)null, particle.Size * (1 - particle.LifeRatio * 0.4)),
+                ParticleKind.Glow => (GlowBrush, (IPen?)null, particle.Size * (1 + particle.LifeRatio)),
+                _ => (SparkleBrush, (IPen?)null, particle.Size),
+            };
 
             using (context.PushOpacity(opacity))
             {
                 var rect = new Rect(anchorX + particle.X - size / 2, anchorY + particle.Y - size / 2, size, size);
-                context.DrawGeometry(brush, null, new EllipseGeometry(rect));
+                context.DrawGeometry(brush, pen, new EllipseGeometry(rect));
             }
         }
     }

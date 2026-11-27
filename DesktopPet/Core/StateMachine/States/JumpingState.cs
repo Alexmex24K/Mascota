@@ -29,6 +29,7 @@ public sealed class JumpingState : IPetState
         context.Body.VelocityX = direction * context.Settings.RunSpeed;
         context.Body.DesiredVelocityX = direction * context.Settings.RunSpeed;
         context.Physics.Jump(context.Body);
+        context.Particles.EmitSplashBurst(0, 14, 5);
         context.Animation.PlayAuthoritative("Walk");
     }
 

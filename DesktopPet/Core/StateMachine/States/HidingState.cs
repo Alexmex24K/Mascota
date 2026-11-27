@@ -8,11 +8,16 @@ namespace DesktopPet.Core.StateMachine.States;
 /// </summary>
 public sealed class HidingState : IPetState
 {
+    private double _bubbleCooldown;
+
     public PetStateId Id => PetStateId.Hiding;
     public int Priority => 65;
 
     public void Enter(PetContext context, StateParameters parameters)
     {
+        _bubbleCooldown = 0.6;
+        context.Particles.EmitSplashBurst(0, 14, 6);
+
         // Coming straight back down out of a surfacing that never finished: carry the water line
         // across instead of restarting dry. Emerge runs surfaced-ward, so its progress read
         // backwards is exactly how deep the pet still is, which is where Submerge should resume.
@@ -27,6 +32,12 @@ public sealed class HidingState : IPetState
 
     public void Update(PetContext context, double deltaSeconds)
     {
+        _bubbleCooldown -= deltaSeconds;
+        if (_bubbleCooldown <= 0)
+        {
+            context.Particles.EmitBubble(0, 12);
+            _bubbleCooldown = 0.7 + context.Random.NextDouble() * 0.9;
+        }
     }
 
     public void Exit(PetContext context)

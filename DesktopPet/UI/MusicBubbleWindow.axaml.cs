@@ -30,6 +30,7 @@ public partial class MusicBubbleWindow : Window
 
     private readonly PetEngineService _engine;
     private readonly IMediaInfoService _mediaService;
+    private readonly BubbleCoordinator _bubbles;
     private readonly PetSettings _settings;
     private readonly ILogger<MusicBubbleWindow> _logger;
 
@@ -45,10 +46,16 @@ public partial class MusicBubbleWindow : Window
     /// <summary>Title of whatever the bubble is currently showing, so late artwork for a track the user already skipped past is discarded.</summary>
     private string? _shownTitle;
 
-    public MusicBubbleWindow(PetEngineService engine, IMediaInfoService mediaService, IConfigurationService config, ILogger<MusicBubbleWindow> logger)
+    public MusicBubbleWindow(
+        PetEngineService engine,
+        IMediaInfoService mediaService,
+        BubbleCoordinator bubbles,
+        IConfigurationService config,
+        ILogger<MusicBubbleWindow> logger)
     {
         _engine = engine;
         _mediaService = mediaService;
+        _bubbles = bubbles;
         _settings = config.Settings;
         _logger = logger;
 
@@ -59,6 +66,8 @@ public partial class MusicBubbleWindow : Window
 
         Width = _settings.MusicBubble.Width;
         _canvas.ArtSize = _settings.MusicBubble.ArtSize;
+
+        _bubbles.DismissMusicRequested += () => Dispatcher.UIThread.Post(Dismiss);
 
         Opened += OnOpened;
     }
@@ -130,6 +139,12 @@ public partial class MusicBubbleWindow : Window
 
     private void ShowTrack(MediaTrackInfo track)
     {
+        if (!_bubbles.TryBeginMusic())
+        {
+            _logger.LogDebug("Skipping now-playing bubble for {Title} while assistant answer is visible", track.Title);
+            return;
+        }
+
         _canvas.SetTrack(track);
         ResizeToFitContent(track);
         _shownTitle = track.Title;
@@ -147,8 +162,18 @@ public partial class MusicBubbleWindow : Window
         }
 
         Reposition();
-        _engine.Behaviour.PauseForBubble();
         _logger.LogInformation("Now playing bubble: {Title} - {Artist}", track.Title, track.Artist);
+    }
+
+    private void Dismiss()
+    {
+        if (_state is BubbleState.Hidden or BubbleState.Retracting)
+        {
+            return;
+        }
+
+        _state = BubbleState.Retracting;
+        _elapsed = 0;
     }
 
     private void OnTick(object? sender, EventArgs e)
@@ -199,7 +224,7 @@ public partial class MusicBubbleWindow : Window
                     _timer = null;
                     _canvas.Scale = 0;
                     _canvas.InvalidateVisual();
-                    _engine.Behaviour.ResumeFromBubble();
+                    _bubbles.EndMusic();
                     return;
                 }
 

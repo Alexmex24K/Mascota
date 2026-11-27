@@ -41,6 +41,7 @@ public partial class AssistantBubbleWindow : Window
     private const double MaxHeightFraction = 0.6;
 
     private readonly PetEngineService _engine;
+    private readonly BubbleCoordinator _bubbles;
     private readonly PetSettings _settings;
     private readonly ILogger<AssistantBubbleWindow> _logger;
     private readonly AssistantBubbleCanvas _canvas = new();
@@ -63,9 +64,14 @@ public partial class AssistantBubbleWindow : Window
     /// <summary>Where the link line currently leads, or null when this answer carries no link.</summary>
     private string? _linkUrl;
 
-    public AssistantBubbleWindow(PetEngineService engine, IConfigurationService config, ILogger<AssistantBubbleWindow> logger)
+    public AssistantBubbleWindow(
+        PetEngineService engine,
+        BubbleCoordinator bubbles,
+        IConfigurationService config,
+        ILogger<AssistantBubbleWindow> logger)
     {
         _engine = engine;
+        _bubbles = bubbles;
         _settings = config.Settings;
         _logger = logger;
 
@@ -169,10 +175,9 @@ public partial class AssistantBubbleWindow : Window
 
         Reposition();
 
-        // Stand still while the answer is up. The bubble tracks the pet, so a wandering octopus
-        // drags the text across the screen underneath the reader — the same reason the now-playing
-        // bubble already does this. ResumeFromBubble puts back whatever it was doing.
-        _engine.Behaviour.PauseForBubble();
+        // Stand still while the answer is up, and ask the music bubble to step aside if it is
+        // currently occupying the anchor above the pet.
+        _bubbles.BeginAssistant();
 
         _logger.LogDebug(
             "Showing an answer of {Chars} characters for {Hold:F1}s",
@@ -344,7 +349,7 @@ public partial class AssistantBubbleWindow : Window
                     }
 
                     // Back to whatever it was up to before the question.
-                    _engine.Behaviour.ResumeFromBubble();
+                    _bubbles.EndAssistant();
                     return;
                 }
 

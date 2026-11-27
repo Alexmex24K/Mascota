@@ -254,6 +254,7 @@ public partial class App : Application
         services.AddSingleton<AvaloniaScreenBoundsProvider>();
         services.AddSingleton<IScreenBoundsProvider>(sp => sp.GetRequiredService<AvaloniaScreenBoundsProvider>());
         services.AddSingleton<PetEngineService>();
+        services.AddSingleton<BubbleCoordinator>();
 
         services.AddSingleton<MainWindow>();
 

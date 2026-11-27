@@ -95,8 +95,8 @@ public sealed class BehaviourEngine : IBehaviourEngine
     private double _fleeGlanceCooldownSeconds = FleeGlanceMinCooldownSeconds;
     private double _fleeGlanceRemainingSeconds;
 
-    /// <summary>True while frozen in place for the now-playing bubble, waiting to resume <see cref="_resumeStateId"/>.</summary>
-    private bool _pausedForBubble;
+    /// <summary>Reference count of active speech bubbles holding the pet still, waiting to resume <see cref="_resumeStateId"/>.</summary>
+    private int _bubblePauseCount;
     private PetStateId? _resumeStateId;
     private int _resumeDirection;
 
@@ -308,33 +308,44 @@ public sealed class BehaviourEngine : IBehaviourEngine
 
     public void PauseForBubble()
     {
+        if (_bubblePauseCount > 0)
+        {
+            _bubblePauseCount++;
+            return;
+        }
+
         var current = _stateMachine.CurrentStateId;
 
         // Only pause the ordinary idle/walk behaviour — never interrupt sleep, an escape
         // maneuver, or an active flee/hide reaction for something as low-stakes as a bubble.
-        if (_pausedForBubble || _reactingToProximity || current is not (PetStateId.Idle or PetStateId.IdleAlt or PetStateId.Walking))
+        if (_reactingToProximity || current is not (PetStateId.Idle or PetStateId.IdleAlt or PetStateId.Walking))
         {
             return;
         }
 
-        _pausedForBubble = true;
+        _bubblePauseCount = 1;
         _resumeStateId = current;
         _resumeDirection = _stateMachine.Context.Body.FacingDirection;
 
         // Unbounded duration, the same trick Sleeping/fleeing use — it must never "finish" and
         // let the weighted table quietly reclaim it while paused; only ResumeFromBubble does.
         _stateMachine.ForceTransition(PetStateId.Idle, new StateParameters { Duration = double.MaxValue });
-        _logger.LogDebug("Resting for now-playing bubble (was {State})", current);
+        _logger.LogDebug("Resting for bubble (was {State})", current);
     }
 
     public void ResumeFromBubble()
     {
-        if (!_pausedForBubble)
+        if (_bubblePauseCount <= 0)
         {
             return;
         }
 
-        _pausedForBubble = false;
+        _bubblePauseCount--;
+        if (_bubblePauseCount > 0)
+        {
+            return;
+        }
+
         var resumeStateId = _resumeStateId;
         _resumeStateId = null;
 

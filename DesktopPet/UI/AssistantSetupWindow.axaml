@@ -10,8 +10,8 @@
         ShowInTaskbar="False"
         Topmost="True"
         WindowStartupLocation="CenterScreen"
-        Width="560"
-        Height="520">
+        Width="580"
+        Height="532">
     <Window.Styles>
         <Style Selector="TextBlock.h">
             <Setter Property="FontFamily" Value="Consolas" />
@@ -70,7 +70,6 @@
         <ui:PixelPanelCanvas />
         <DockPanel Margin="6" LastChildFill="True">
 
-            <!-- Arrastrable desde aqui: la ventana no tiene barra de titulo del sistema. -->
             <Border Name="DragHandle" DockPanel.Dock="Top" Background="#352852" Padding="14,10" Cursor="SizeAll">
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Grid.Column="0" Spacing="3">
@@ -79,21 +78,21 @@
                     </StackPanel>
                     <TextBlock Grid.Column="1" Name="ProviderBadge"
                                FontFamily="Consolas" FontSize="11" FontWeight="Bold"
-                               Foreground="#CDE1FF" VerticalAlignment="Center" />
+                               Foreground="#CDE1FF" VerticalAlignment="Center" Margin="8,0,0,0" />
                 </Grid>
             </Border>
 
             <Rectangle DockPanel.Dock="Top" Height="2" Fill="#171324" />
 
             <Border DockPanel.Dock="Bottom" Background="#352852" Padding="14,10">
-                <Grid ColumnDefinitions="*,Auto,Auto,Auto">
-                    <TextBlock Grid.Column="0" Name="StatusText" Classes="p" VerticalAlignment="Center" Text="" Margin="0,0,8,0" />
-                    <Button Grid.Column="1" Name="ClearKeyButton" Classes="pixelBtn" Content="Borrar clave"
-                            Margin="0,0,8,0" IsVisible="False" />
-                    <Button Grid.Column="2" Name="LaterButton" Classes="pixelBtn" Content="Cerrar"
-                            Margin="0,0,8,0" />
-                    <Button Grid.Column="3" Name="ConnectButton" Classes="pixelPrimary" Content="Guardar" />
-                </Grid>
+                <StackPanel Spacing="8">
+                    <TextBlock Name="StatusText" Classes="p" Text="" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                        <Button Name="ClearKeyButton" Classes="pixelBtn" Content="Borrar clave" IsVisible="False" />
+                        <Button Name="LaterButton" Classes="pixelBtn" Content="Cerrar" />
+                        <Button Name="ConnectButton" Classes="pixelPrimary" Content="Guardar" />
+                    </StackPanel>
+                </StackPanel>
             </Border>
 
             <Rectangle DockPanel.Dock="Bottom" Height="2" Fill="#171324" />
@@ -101,10 +100,10 @@
             <StackPanel Margin="16,12" Spacing="10">
 
                 <StackPanel Spacing="5">
-                    <TextBlock Classes="step" Text="1 · Proveedor de IA" />
+                    <TextBlock Classes="step" Text="1 · Proveedor de IA (Gemini / OpenRouter)" />
                     <Grid ColumnDefinitions="*,Auto">
                         <ComboBox Grid.Column="0" Name="ProviderPicker"
-                                  HorizontalAlignment="Stretch"
+                                  MinWidth="0" HorizontalAlignment="Stretch"
                                   FontFamily="Consolas" FontSize="12"
                                   Background="#171324" Foreground="#F1F0FD"
                                   BorderBrush="#76468E" BorderThickness="2" CornerRadius="0" />
@@ -120,6 +119,7 @@
                     <TextBlock Classes="step" Text="2 · Token / API key" />
                     <Grid ColumnDefinitions="*,Auto,Auto">
                         <TextBox Grid.Column="0" Name="KeyBox"
+                                 MinWidth="0"
                                  PasswordChar="•"
                                  Watermark="Pega aqui tu API key..."
                                  FontFamily="Consolas" FontSize="12"
@@ -141,7 +141,7 @@
                     <TextBlock Classes="step" Text="3 · Modelo habilitado y esfuerzo de pensamiento" />
                     <Grid ColumnDefinitions="*,Auto">
                         <ComboBox Grid.Column="0" Name="ModelPicker"
-                                  HorizontalAlignment="Stretch"
+                                  MinWidth="0" HorizontalAlignment="Stretch"
                                   FontFamily="Consolas" FontSize="12"
                                   Background="#171324" Foreground="#F1F0FD"
                                   BorderBrush="#76468E" BorderThickness="2" CornerRadius="0" />
@@ -156,7 +156,7 @@
                                    FontFamily="Consolas" FontSize="12" FontWeight="Bold"
                                    Foreground="#CDE1FF" VerticalAlignment="Center" Margin="0,0,10,0" />
                         <ComboBox Grid.Column="1" Name="EffortPicker"
-                                  HorizontalAlignment="Stretch"
+                                  MinWidth="0" HorizontalAlignment="Stretch"
                                   FontFamily="Consolas" FontSize="12"
                                   Background="#171324" Foreground="#F1F0FD"
                                   BorderBrush="#76468E" BorderThickness="2" CornerRadius="0" />

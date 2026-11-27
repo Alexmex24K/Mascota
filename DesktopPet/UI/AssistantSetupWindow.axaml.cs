@@ -29,8 +29,8 @@ public partial class AssistantSetupWindow : Window
     private static readonly (string Label, string Value)[] EffortOptions =
     {
         ("Predeterminado (del modelo)", ""),
-        ("Ninguno (none — sin pensamiento)", "none"),
-        ("Bajo (low — rapido)", "low"),
+        ("Minimo (minimal — mas rapido)", "minimal"),
+        ("Bajo (low — ligero)", "low"),
         ("Medio (medium — equilibrado)", "medium"),
         ("Alto (high — razonamiento profundo)", "high"),
     };
@@ -380,19 +380,19 @@ public partial class AssistantSetupWindow : Window
             case AskOutcome.Unreachable:
                 provider.Model = previousModel;
                 provider.ReasoningEffort = previousEffort;
-                SetStatus($"No pude contactar con {FormatName(provider.Name)}. Revisa la conexion.", ErrorBrush);
+                SetStatus($"Error de red/servicio en {FormatName(provider.Name)}: {result.Detail}", ErrorBrush);
                 break;
 
             case AskOutcome.BadRequest:
                 provider.Model = previousModel;
                 provider.ReasoningEffort = previousEffort;
-                SetStatus($"El modelo '{chosenModel}' o ese esfuerzo no fue aceptado. Prueba otro modelo o esfuerzo 'Predeterminado'.", ErrorBrush);
+                SetStatus($"Modelo o esfuerzo rechazado ({chosenModel}): {result.Detail}", ErrorBrush);
                 break;
 
             default:
                 provider.Model = previousModel;
                 provider.ReasoningEffort = previousEffort;
-                SetStatus($"{FormatName(provider.Name)} rechazo esa clave. Copiala de nuevo y reintenta.", ErrorBrush);
+                SetStatus($"{FormatName(provider.Name)} rechazo la clave: {result.Detail}", ErrorBrush);
                 break;
         }
 

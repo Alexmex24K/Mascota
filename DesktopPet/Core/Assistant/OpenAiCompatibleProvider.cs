@@ -67,7 +67,7 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
     /// </summary>
     public Task<AskResult> TryKeyAsync(string candidateKey, CancellationToken token)
     {
-        return SendAsync(candidateKey.Trim(), Array.Empty<ChatTurn>(), "ping", token);
+        return SendAsync(candidateKey.Trim(), Array.Empty<ChatTurn>(), "Responde solo OK.", token);
     }
 
     /// <summary>
@@ -291,9 +291,14 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
         {
             throw;
         }
+        catch (OperationCanceledException)
+        {
+            _logger.LogWarning("{Provider}: request timed out after {Seconds}s", Name, _timeout.TotalSeconds);
+            return AskResult.Unreachable($"timeout ({_timeout.TotalSeconds:0}s)");
+        }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "{Provider}: unreachable", Name);
+            _logger.LogWarning(ex, "{Provider}: unreachable", Name);
             return AskResult.Unreachable(ex.Message);
         }
 
@@ -324,7 +329,7 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
                 // the same reason a timeout is; 4xx is a considered "no" — bad key, spent quota,
                 // retired model — and re-sending it anywhere else changes nothing about this one.
                 var detail = $"HTTP {(int)response.StatusCode} {Summarise(body)}";
-                _logger.LogDebug("{Provider}: refused — {Detail}", Name, detail);
+                _logger.LogWarning("{Provider}: refused — {Detail}", Name, detail);
 
                 if (response.StatusCode >= HttpStatusCode.InternalServerError)
                 {
@@ -370,11 +375,17 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
     private string BuildPayload(IReadOnlyList<ChatTurn> context, string prompt)
     {
         var buffer = new System.IO.MemoryStream();
+        var effectiveMaxTokens = _settings.MaxTokens;
+        if (!string.IsNullOrWhiteSpace(_settings.ReasoningEffort) && effectiveMaxTokens < 2048)
+        {
+            effectiveMaxTokens = 2048;
+        }
+
         using (var json = new Utf8JsonWriter(buffer))
         {
             json.WriteStartObject();
             json.WriteString("model", _settings.Model);
-            json.WriteNumber("max_tokens", _settings.MaxTokens);
+            json.WriteNumber("max_tokens", effectiveMaxTokens);
             json.WriteNumber("temperature", _settings.Temperature);
 
             if (!string.IsNullOrWhiteSpace(_settings.ReasoningEffort))

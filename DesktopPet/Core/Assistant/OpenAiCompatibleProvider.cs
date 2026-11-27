@@ -70,6 +70,98 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
         return SendAsync(candidateKey.Trim(), Array.Empty<ChatTurn>(), "ping", token);
     }
 
+    /// <summary>
+    /// Queries the provider's <c>/models</c> endpoint using <paramref name="apiKey"/> and returns
+    /// only the chat-capable model IDs enabled for that token (stripping Gemini's <c>models/</c>
+    /// prefix and filtering out non-chat models such as embeddings, image/video, or TTS).
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ListModelsAsync(string apiKey, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            return Array.Empty<string>();
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{_settings.BaseUrl.TrimEnd('/')}/models");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
+
+            using var response = await _http.SendAsync(request, timeout.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogDebug("{Provider}: /models returned HTTP {Status}", Name, (int)response.StatusCode);
+                return Array.Empty<string>();
+            }
+
+            var body = await response.Content.ReadAsStringAsync(timeout.Token);
+            return ParseChatModels(body);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "{Provider}: could not list models", Name);
+            return Array.Empty<string>();
+        }
+    }
+
+    internal static IReadOnlyList<string> ParseChatModels(string body)
+    {
+        using var doc = JsonDocument.Parse(body);
+        if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+        {
+            return Array.Empty<string>();
+        }
+
+        var models = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in data.EnumerateArray())
+        {
+            if (!item.TryGetProperty("id", out var idProp) || idProp.ValueKind != JsonValueKind.String)
+            {
+                continue;
+            }
+
+            var id = (idProp.GetString() ?? string.Empty).Trim();
+            if (id.StartsWith("models/", StringComparison.OrdinalIgnoreCase))
+            {
+                id = id["models/".Length..];
+            }
+
+            if (id.Length == 0 || !IsChatModelId(id) || !seen.Add(id))
+            {
+                continue;
+            }
+
+            models.Add(id);
+        }
+
+        models.Sort(StringComparer.OrdinalIgnoreCase);
+        return models;
+    }
+
+    private static bool IsChatModelId(string id)
+    {
+        var lower = id.ToLowerInvariant();
+        return !lower.Contains("embedding")
+            && !lower.Contains("imagen")
+            && !lower.Contains("veo")
+            && !lower.Contains("whisper")
+            && !lower.Contains("tts")
+            && !lower.Contains("moderation")
+            && !lower.Contains("aqa")
+            && !lower.Contains("text-bison")
+            && !lower.Contains("lyria")
+            && !lower.Contains("music");
+    }
+
     private async Task<AskResult> SendAsync(string apiKey, IReadOnlyList<ChatTurn> context, string prompt, CancellationToken token)
     {
         HttpResponseMessage response;

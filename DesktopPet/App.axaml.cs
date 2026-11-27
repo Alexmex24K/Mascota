@@ -52,6 +52,7 @@ public partial class App : Application
 
         var config = _serviceProvider.GetRequiredService<IConfigurationService>();
         config.Load();
+        _serviceProvider.GetRequiredService<AssistantPrefsStore>().ApplyTo(config.Settings.Assistant);
         if (config.Settings.DebugMode)
         {
             _levelSwitch.MinimumLevel = Serilog.Events.LogEventLevel.Debug;
@@ -330,6 +331,7 @@ public partial class App : Application
         // from settings rather than from three near-identical classes — the order in
         // assistant.providers is the fallback order.
         services.AddSingleton<ApiKeyStore>();
+        services.AddSingleton<AssistantPrefsStore>();
         services.AddSingleton(sp => new ConversationStore(
             sp.GetRequiredService<IConfigurationService>().Settings.Assistant.HistoryLimit,
             sp.GetRequiredService<ILogger<ConversationStore>>()));

@@ -56,3 +56,5 @@ conversation.json
 ## itself, edited or not — and a git repository redistributes it. Kept locally only; the
 ## derived atlas under DesktopPet/Assets/Sprites/ is what the app ships.
 Octopus Sprite Sheet.png
+
+assistant-prefs.json

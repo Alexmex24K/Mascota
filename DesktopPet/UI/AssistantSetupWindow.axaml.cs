@@ -15,9 +15,9 @@ using Microsoft.Extensions.Logging;
 namespace DesktopPet.UI;
 
 /// <summary>
-/// Pixel-art configuration panel for managing API tokens across any configured OpenAI-compatible
-/// provider (Groq, Gemini, OpenRouter, Cerebras, Mistral). Every key is tested with a real request
-/// before being saved to the gitignored <c>Config/ai-keys.json</c>.
+/// Pixel-art configuration panel for managing API tokens, querying only the models enabled for
+/// that token via <c>GET /models</c>, and calibrating thinking effort (<c>reasoning_effort</c>:
+/// default / none / low / medium / high).
 /// </summary>
 public partial class AssistantSetupWindow : Window
 {
@@ -26,8 +26,18 @@ public partial class AssistantSetupWindow : Window
     private static readonly IBrush OkBrush = PixelArtFrame.IceBlueBrush;
     private static readonly IBrush QuietBrush = PixelArtFrame.PurpleBrush;
 
+    private static readonly (string Label, string Value)[] EffortOptions =
+    {
+        ("Predeterminado (del modelo)", ""),
+        ("Ninguno (none — sin pensamiento)", "none"),
+        ("Bajo (low — rapido)", "low"),
+        ("Medio (medium — equilibrado)", "medium"),
+        ("Alto (high — razonamiento profundo)", "high"),
+    };
+
     private readonly AssistantService _assistant;
     private readonly ApiKeyStore _keys;
+    private readonly AssistantPrefsStore _prefs;
     private readonly IReadOnlyList<AssistantProviderSettings> _providers;
     private readonly ILogger<AssistantSetupWindow> _logger;
 
@@ -35,6 +45,10 @@ public partial class AssistantSetupWindow : Window
     private TextBlock _providerNote = null!;
     private TextBlock _providerBadge = null!;
     private TextBox _keyBox = null!;
+    private ComboBox _modelPicker = null!;
+    private Button _loadModelsButton = null!;
+    private TextBlock _modelsHint = null!;
+    private ComboBox _effortPicker = null!;
     private TextBlock _status = null!;
     private Button _connectButton = null!;
     private Button _clearKeyButton = null!;
@@ -42,20 +56,24 @@ public partial class AssistantSetupWindow : Window
     private Button _revealButton = null!;
     private TextBlock _lengthHint = null!;
     private CancellationTokenSource? _checking;
+    private CancellationTokenSource? _loadingModels;
 
     private AssistantProviderSettings _selectedProvider;
+    private IReadOnlyList<string> _loadedModels = Array.Empty<string>();
 
-    /// <summary>Raised once a key has been proven to work and stored.</summary>
+    /// <summary>Raised once a key/model configuration has been proven and stored.</summary>
     public event Action? Configured;
 
     public AssistantSetupWindow(
         AssistantService assistant,
         ApiKeyStore keys,
+        AssistantPrefsStore prefs,
         IConfigurationService config,
         ILogger<AssistantSetupWindow> logger)
     {
         _assistant = assistant;
         _keys = keys;
+        _prefs = prefs;
         _logger = logger;
         _providers = config.Settings.Assistant.Providers.Length > 0
             ? config.Settings.Assistant.Providers
@@ -68,6 +86,10 @@ public partial class AssistantSetupWindow : Window
         _providerNote = this.FindControl<TextBlock>("ProviderNote")!;
         _providerBadge = this.FindControl<TextBlock>("ProviderBadge")!;
         _keyBox = this.FindControl<TextBox>("KeyBox")!;
+        _modelPicker = this.FindControl<ComboBox>("ModelPicker")!;
+        _loadModelsButton = this.FindControl<Button>("LoadModelsButton")!;
+        _modelsHint = this.FindControl<TextBlock>("ModelsHint")!;
+        _effortPicker = this.FindControl<ComboBox>("EffortPicker")!;
         _status = this.FindControl<TextBlock>("StatusText")!;
         _connectButton = this.FindControl<Button>("ConnectButton")!;
         _clearKeyButton = this.FindControl<Button>("ClearKeyButton")!;
@@ -75,11 +97,14 @@ public partial class AssistantSetupWindow : Window
         _revealButton = this.FindControl<Button>("RevealButton")!;
         _lengthHint = this.FindControl<TextBlock>("LengthHint")!;
 
+        _effortPicker.ItemsSource = EffortOptions.Select(o => o.Label).ToArray();
+
         PopulateProviders();
         _providerPicker.SelectionChanged += (_, _) => OnProviderSelected();
 
-        _connectButton.Click += (_, _) => _ = ConnectAsync();
+        _connectButton.Click += (_, _) => _ = SaveOrConnectAsync();
         _clearKeyButton.Click += (_, _) => ClearCurrentKey();
+        _loadModelsButton.Click += (_, _) => _ = LoadModelsAsync();
         this.FindControl<Button>("PasteButton")!.Click += (_, _) => _ = PasteAsync();
         _revealButton.Click += (_, _) => ToggleReveal();
         _keyBox.TextChanged += (_, _) => UpdateLengthHint();
@@ -112,6 +137,11 @@ public partial class AssistantSetupWindow : Window
         Show();
         Activate();
         _keyBox.Focus();
+
+        if (_keys.Has(_selectedProvider.Name))
+        {
+            _ = LoadModelsAsync();
+        }
     }
 
     private void PopulateProviders()
@@ -141,6 +171,10 @@ public partial class AssistantSetupWindow : Window
         {
             _selectedProvider = _providers[idx];
             UpdateSelectedProviderUi();
+            if (IsVisible && _keys.Has(_selectedProvider.Name))
+            {
+                _ = LoadModelsAsync();
+            }
         }
     }
 
@@ -151,12 +185,103 @@ public partial class AssistantSetupWindow : Window
         _providerBadge.Foreground = hasKey ? OkBrush : QuietBrush;
         _clearKeyButton.IsVisible = hasKey;
         _providerNote.Text = string.IsNullOrWhiteSpace(_selectedProvider.SignupNote)
-            ? $"Modelo: {_selectedProvider.Model}"
-            : $"{_selectedProvider.SignupNote} (Modelo: {_selectedProvider.Model})";
+            ? $"Modelo actual: {_selectedProvider.Model}"
+            : _selectedProvider.SignupNote;
         _signupButton.IsVisible = !string.IsNullOrWhiteSpace(_selectedProvider.SignupUrl);
         _keyBox.Watermark = hasKey
-            ? "Ya tiene clave guardada — pega otra para reemplazarla"
+            ? "Ya tiene clave guardada — pega otra si quieres reemplazarla"
             : $"Pega aqui tu API key de {FormatName(_selectedProvider.Name)}...";
+
+        SetModelList(new[] { _selectedProvider.Model }, _selectedProvider.Model);
+        _modelsHint.Text = hasKey
+            ? "Cargando modelos habilitados para tu token..."
+            : "Pega un token y pulsa 'Cargar modelos' para ver solo los habilitados.";
+
+        var effortIdx = Array.FindIndex(
+            EffortOptions,
+            o => string.Equals(o.Value, _selectedProvider.ReasoningEffort ?? string.Empty, StringComparison.OrdinalIgnoreCase));
+        _effortPicker.SelectedIndex = effortIdx >= 0 ? effortIdx : 0;
+    }
+
+    private void SetModelList(IReadOnlyList<string> models, string? preferredModel)
+    {
+        var list = models.Count > 0 ? models.ToList() : new List<string> { _selectedProvider.Model };
+        if (!string.IsNullOrWhiteSpace(preferredModel) &&
+            !list.Any(m => string.Equals(m, preferredModel, StringComparison.OrdinalIgnoreCase)))
+        {
+            list.Insert(0, preferredModel);
+        }
+
+        _loadedModels = list;
+        _modelPicker.ItemsSource = list;
+
+        var selectedIdx = list.FindIndex(m => string.Equals(m, preferredModel, StringComparison.OrdinalIgnoreCase));
+        _modelPicker.SelectedIndex = selectedIdx >= 0 ? selectedIdx : 0;
+    }
+
+    private string SelectedModel()
+    {
+        var idx = _modelPicker.SelectedIndex;
+        return idx >= 0 && idx < _loadedModels.Count
+            ? _loadedModels[idx]
+            : _selectedProvider.Model;
+    }
+
+    private string SelectedEffort()
+    {
+        var idx = _effortPicker.SelectedIndex;
+        return idx >= 0 && idx < EffortOptions.Length
+            ? EffortOptions[idx].Value
+            : string.Empty;
+    }
+
+    private async Task LoadModelsAsync()
+    {
+        var provider = _selectedProvider;
+        var candidate = (_keyBox.Text ?? string.Empty).Trim();
+        var effectiveKey = candidate.Length > 0 ? candidate : _keys.For(provider.Name);
+
+        if (string.IsNullOrWhiteSpace(effectiveKey))
+        {
+            _modelsHint.Text = "Introduce o pega primero un token para consultar sus modelos.";
+            return;
+        }
+
+        _loadingModels?.Cancel();
+        var cts = new CancellationTokenSource();
+        _loadingModels = cts;
+
+        _loadModelsButton.IsEnabled = false;
+        _modelsHint.Text = $"Consultando modelos habilitados en {FormatName(provider.Name)}...";
+
+        try
+        {
+            var models = await _assistant.ListModelsAsync(provider.Name, effectiveKey, cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(provider, _selectedProvider))
+            {
+                return;
+            }
+
+            if (models.Count == 0)
+            {
+                _modelsHint.Text = $"No se pudieron listar modelos de {FormatName(provider.Name)} (revisa el token o la red).";
+                return;
+            }
+
+            SetModelList(models, SelectedModel());
+            _modelsHint.Text = $"{models.Count} modelos habilitados para este token.";
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(_loadingModels, cts))
+            {
+                _loadingModels = null;
+                _loadModelsButton.IsEnabled = true;
+            }
+        }
     }
 
     private void ClearCurrentKey()
@@ -175,35 +300,48 @@ public partial class AssistantSetupWindow : Window
         }
 
         e.Handled = true;
-        _ = ConnectAsync();
+        _ = SaveOrConnectAsync();
     }
 
-    private async Task ConnectAsync()
+    private async Task SaveOrConnectAsync()
     {
-        var candidate = (_keyBox.Text ?? string.Empty).Trim();
         var provider = _selectedProvider;
+        var candidate = (_keyBox.Text ?? string.Empty).Trim();
+        var chosenModel = SelectedModel();
+        var chosenEffort = SelectedEffort();
+        var hasStoredKey = _keys.Has(provider.Name);
 
-        if (candidate.Length == 0)
+        if (candidate.Length == 0 && !hasStoredKey)
         {
-            SetStatus("La caja esta vacia. Usa el boton Pegar.", ErrorBrush);
+            SetStatus("La caja esta vacia. Pega tu token primero.", ErrorBrush);
             _keyBox.Focus();
             return;
         }
+
+        var keyToTest = candidate.Length > 0 ? candidate : _keys.For(provider.Name)!;
+        var previousModel = provider.Model;
+        var previousEffort = provider.ReasoningEffort;
+
+        // Apply chosen calibration so TryKeyAsync validates the exact model + effort combination.
+        provider.Model = chosenModel;
+        provider.ReasoningEffort = chosenEffort;
 
         _checking?.Cancel();
         var cts = new CancellationTokenSource();
         _checking = cts;
 
         SetBusy(true);
-        SetStatus($"Comprobando clave en {FormatName(provider.Name)}...", WorkingBrush);
+        SetStatus($"Probando {chosenModel} en {FormatName(provider.Name)}...", WorkingBrush);
 
         AskResult result;
         try
         {
-            result = await _assistant.TryKeyAsync(provider.Name, candidate, cts.Token);
+            result = await _assistant.TryKeyAsync(provider.Name, keyToTest, cts.Token);
         }
         catch (OperationCanceledException)
         {
+            provider.Model = previousModel;
+            provider.ReasoningEffort = previousEffort;
             return;
         }
         catch (Exception ex)
@@ -223,25 +361,36 @@ public partial class AssistantSetupWindow : Window
         switch (result.Outcome)
         {
             case AskOutcome.Answered:
-                _keys.Save(provider.Name, candidate);
+                if (candidate.Length > 0)
+                {
+                    _keys.Save(provider.Name, candidate);
+                }
+
+                _prefs.Save(provider, chosenModel, chosenEffort);
                 _keyBox.Text = string.Empty;
                 RefreshProviderListLabels();
                 UpdateSelectedProviderUi();
-                SetStatus($"Conectado a {FormatName(provider.Name)}.", OkBrush);
-                _logger.LogInformation("Connected to {Provider}", provider.Name);
+                SetStatus($"Guardado: {FormatName(provider.Name)} · {chosenModel}", OkBrush);
+                _logger.LogInformation("Connected to {Provider} using {Model}", provider.Name, chosenModel);
                 Hide();
                 Configured?.Invoke();
                 return;
 
             case AskOutcome.Unreachable:
+                provider.Model = previousModel;
+                provider.ReasoningEffort = previousEffort;
                 SetStatus($"No pude contactar con {FormatName(provider.Name)}. Revisa la conexion.", ErrorBrush);
                 break;
 
             case AskOutcome.BadRequest:
-                SetStatus($"La clave sirve, pero el modelo '{provider.Model}' no respondio. Revisa settings.json.", ErrorBrush);
+                provider.Model = previousModel;
+                provider.ReasoningEffort = previousEffort;
+                SetStatus($"El modelo '{chosenModel}' o ese esfuerzo no fue aceptado. Prueba otro modelo o esfuerzo 'Predeterminado'.", ErrorBrush);
                 break;
 
             default:
+                provider.Model = previousModel;
+                provider.ReasoningEffort = previousEffort;
                 SetStatus($"{FormatName(provider.Name)} rechazo esa clave. Copiala de nuevo y reintenta.", ErrorBrush);
                 break;
         }
@@ -266,6 +415,9 @@ public partial class AssistantSetupWindow : Window
             _keyBox.Text = text.Trim();
             SetStatus(string.Empty, QuietBrush);
             _keyBox.Focus();
+
+            // Automatically fetch only the models enabled for the pasted token.
+            _ = LoadModelsAsync();
         }
         catch (Exception ex)
         {
@@ -292,6 +444,9 @@ public partial class AssistantSetupWindow : Window
         _connectButton.IsEnabled = !busy;
         _keyBox.IsEnabled = !busy;
         _providerPicker.IsEnabled = !busy;
+        _modelPicker.IsEnabled = !busy;
+        _effortPicker.IsEnabled = !busy;
+        _loadModelsButton.IsEnabled = !busy;
         _connectButton.Content = busy ? "Probando..." : "Guardar";
     }
 

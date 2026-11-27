@@ -89,6 +89,18 @@ public sealed class AssistantService
         return await openAi.TryKeyAsync(key, token);
     }
 
+    /// <summary>Queries the provider's <c>/models</c> endpoint using either the candidate key or the stored key.</summary>
+    public async Task<IReadOnlyList<string>> ListModelsAsync(string providerName, string apiKey, CancellationToken token)
+    {
+        var provider = _providers.FirstOrDefault(p => string.Equals(p.Name, providerName, StringComparison.OrdinalIgnoreCase));
+        if (provider is not OpenAiCompatibleProvider openAi)
+        {
+            return Array.Empty<string>();
+        }
+
+        return await openAi.ListModelsAsync(apiKey, token);
+    }
+
     /// <summary>True when at least one provider has a key, so the UI can say why nothing will happen.</summary>
     public bool IsUsable => _providers.Any(p => p.IsConfigured);
 

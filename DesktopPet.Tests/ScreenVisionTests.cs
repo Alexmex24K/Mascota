@@ -32,6 +32,8 @@ public sealed class ScreenVisionTests
     [InlineData("¿Qué ves en mi pantalla?", true)]
     [InlineData("Mira este error por favor", true)]
     [InlineData("lee esto que dice ahí", true)]
+    [InlineData("Hablame sobre esto", true)]
+    [InlineData("Puedes decirme que ves en el video de esta cancion?", true)]
     [InlineData("What do you see on screen?", true)]
     [InlineData("Cuantos corazones tiene un pulpo?", false)]
     [InlineData("Resume la segunda guerra mundial", false)]
@@ -78,5 +80,33 @@ public sealed class ScreenVisionTests
         {
             Environment.SetEnvironmentVariable(envName, null);
         }
+    }
+
+    [Fact]
+    public void EncodeBgraToPngDataUrl_Downscales1600x900To1280x720ValidPng()
+    {
+        DesktopPet.Program.BuildAvaloniaApp().SetupWithoutStarting();
+
+        var pixels = new byte[1600 * 900 * 4];
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            pixels[i] = 0xAA;
+            pixels[i + 1] = 0x57;
+            pixels[i + 2] = 0x8E;
+            pixels[i + 3] = 0x00; // GDI leaves alpha 0; encoder must force opaque
+        }
+
+        var dataUrl = DesktopPet.Services.Win32ScreenCaptureService.EncodeBgraToPngDataUrl(
+            pixels, 1600, 900, out var dstW, out var dstH, out var pngBytes);
+
+        Assert.Equal(1280, dstW);
+        Assert.Equal(720, dstH);
+        Assert.True(pngBytes > 500);
+        Assert.StartsWith("data:image/png;base64,", dataUrl);
+        var bytes = Convert.FromBase64String(dataUrl["data:image/png;base64,".Length..]);
+        Assert.Equal(0x89, bytes[0]);
+        Assert.Equal(0x50, bytes[1]);
+        Assert.Equal(0x4E, bytes[2]);
+        Assert.Equal(0x47, bytes[3]);
     }
 }

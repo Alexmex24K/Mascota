@@ -10,9 +10,10 @@ using Microsoft.Extensions.Logging;
 namespace DesktopPet.Services;
 
 /// <summary>
-/// Captures the primary desktop monitor using Win32 GDI (<c>BitBlt</c> + <c>GetDIBits</c>) and
-/// encodes a downscaled PNG data URL via Avalonia's built-in Skia encoder — zero extra NuGet
-/// packages required.
+/// Captures the primary desktop monitor using a 1:1 Win32 GDI <c>BitBlt</c> (which always works
+/// under Windows DWM, unlike <c>StretchBlt</c> directly from the desktop DC), reads the BGRA32
+/// buffer via <c>GetDIBits</c>, downscales in pure C# to <c>&lt;= 1280px</c> wide, and encodes a
+/// PNG data URL via Avalonia's <see cref="WriteableBitmap.Save(Stream)"/>.
 /// </summary>
 public sealed partial class Win32ScreenCaptureService : IScreenCaptureService
 {
@@ -20,7 +21,6 @@ public sealed partial class Win32ScreenCaptureService : IScreenCaptureService
     private const int SmCxScreen = 0;
     private const int SmCyScreen = 1;
     private const uint SrcCopy = 0x00CC0020;
-    private const uint CaptureBlt = 0x40000000;
     private const uint DibRgbColors = 0;
 
     private readonly ILogger<Win32ScreenCaptureService> _logger;
@@ -32,9 +32,9 @@ public sealed partial class Win32ScreenCaptureService : IScreenCaptureService
 
     public unsafe string? CaptureScreenDataUrl()
     {
-        var width = GetSystemMetrics(SmCxScreen);
-        var height = GetSystemMetrics(SmCyScreen);
-        if (width <= 0 || height <= 0)
+        var srcWidth = GetSystemMetrics(SmCxScreen);
+        var srcHeight = GetSystemMetrics(SmCyScreen);
+        if (srcWidth <= 0 || srcHeight <= 0)
         {
             return null;
         }
@@ -49,75 +49,55 @@ public sealed partial class Win32ScreenCaptureService : IScreenCaptureService
             screenDc = GetDC(IntPtr.Zero);
             if (screenDc == IntPtr.Zero)
             {
+                _logger.LogWarning("Screen capture failed: GetDC returned null");
                 return null;
             }
 
             memDc = CreateCompatibleDC(screenDc);
-            hBitmap = CreateCompatibleBitmap(screenDc, width, height);
+            hBitmap = CreateCompatibleBitmap(screenDc, srcWidth, srcHeight);
             if (memDc == IntPtr.Zero || hBitmap == IntPtr.Zero)
             {
+                _logger.LogWarning("Screen capture failed: CreateCompatibleDC/Bitmap returned null");
                 return null;
             }
 
             oldBitmap = SelectObject(memDc, hBitmap);
-            if (!BitBlt(memDc, 0, 0, width, height, screenDc, 0, 0, SrcCopy | CaptureBlt))
+            if (!BitBlt(memDc, 0, 0, srcWidth, srcHeight, screenDc, 0, 0, SrcCopy))
             {
+                _logger.LogWarning("Screen capture failed: BitBlt 1:1 returned false ({W}x{H})", srcWidth, srcHeight);
                 return null;
             }
+
+            // MSDN: GetDIBits requires the bitmap NOT to be selected into any DC during the call.
+            SelectObject(memDc, oldBitmap);
+            oldBitmap = IntPtr.Zero;
 
             var bmi = new BitmapInfoHeader
             {
                 biSize = (uint)Marshal.SizeOf<BitmapInfoHeader>(),
-                biWidth = width,
-                biHeight = -height, // top-down DIB
+                biWidth = srcWidth,
+                biHeight = -srcHeight, // top-down DIB
                 biPlanes = 1,
                 biBitCount = 32,
                 biCompression = 0, // BI_RGB
             };
 
-            var pixelBytes = new byte[width * height * 4];
-            fixed (byte* dst = pixelBytes)
+            var srcPixels = new byte[srcWidth * srcHeight * 4];
+            fixed (byte* dst = srcPixels)
             {
-                var lines = GetDIBits(memDc, hBitmap, 0, (uint)height, (IntPtr)dst, ref bmi, DibRgbColors);
+                var lines = GetDIBits(memDc, hBitmap, 0, (uint)srcHeight, (IntPtr)dst, ref bmi, DibRgbColors);
                 if (lines == 0)
                 {
+                    _logger.LogWarning("Screen capture failed: GetDIBits returned 0 lines");
                     return null;
                 }
             }
 
-            using var full = new WriteableBitmap(
-                new PixelSize(width, height),
-                new Vector(96, 96),
-                PixelFormat.Bgra8888,
-                AlphaFormat.Opaque);
-
-            using (var fb = full.Lock())
-            {
-                Marshal.Copy(pixelBytes, 0, fb.Address, pixelBytes.Length);
-            }
-
-            Bitmap toEncode = full;
-            Bitmap? scaled = null;
-            if (width > MaxWidth)
-            {
-                var targetHeight = (int)Math.Round(height * (MaxWidth / (double)width));
-                scaled = full.CreateScaledBitmap(new PixelSize(MaxWidth, Math.Max(1, targetHeight)), BitmapInterpolationMode.MediumQuality);
-                toEncode = scaled;
-            }
-
-            try
-            {
-                using var ms = new MemoryStream();
-                toEncode.Save(ms);
-                var base64 = Convert.ToBase64String(ms.ToArray());
-                _logger.LogInformation("Captured screen ({Width}x{Height} -> {EncodedW}x{EncodedH}, {Kb} KB PNG)",
-                    width, height, toEncode.PixelSize.Width, toEncode.PixelSize.Height, ms.Length / 1024);
-                return $"data:image/png;base64,{base64}";
-            }
-            finally
-            {
-                scaled?.Dispose();
-            }
+            var dataUrl = EncodeBgraToPngDataUrl(srcPixels, srcWidth, srcHeight, out var dstWidth, out var dstHeight, out var pngBytes);
+            _logger.LogInformation(
+                "Captured screen ({SrcW}x{SrcH} -> {DstW}x{DstH}, {Kb} KB PNG)",
+                srcWidth, srcHeight, dstWidth, dstHeight, pngBytes / 1024);
+            return dataUrl;
         }
         catch (Exception ex)
         {
@@ -131,6 +111,72 @@ public sealed partial class Win32ScreenCaptureService : IScreenCaptureService
             if (memDc != IntPtr.Zero) DeleteDC(memDc);
             if (screenDc != IntPtr.Zero) ReleaseDC(IntPtr.Zero, screenDc);
         }
+    }
+
+    public static string EncodeBgraToPngDataUrl(
+        byte[] srcPixels,
+        int srcWidth,
+        int srcHeight,
+        out int dstWidth,
+        out int dstHeight,
+        out int pngByteLength)
+    {
+        dstWidth = srcWidth > MaxWidth ? MaxWidth : srcWidth;
+        dstHeight = srcWidth > MaxWidth
+            ? Math.Max(1, (int)Math.Round(srcHeight * (MaxWidth / (double)srcWidth)))
+            : srcHeight;
+
+        var dstPixels = DownscaleAndOpaque(srcPixels, srcWidth, srcHeight, dstWidth, dstHeight);
+
+        using var bitmap = new WriteableBitmap(
+            new PixelSize(dstWidth, dstHeight),
+            new Vector(96, 96),
+            PixelFormat.Bgra8888,
+            AlphaFormat.Opaque);
+
+        using (var fb = bitmap.Lock())
+        {
+            Marshal.Copy(dstPixels, 0, fb.Address, dstPixels.Length);
+        }
+
+        using var ms = new MemoryStream();
+        bitmap.Save(ms);
+        var arr = ms.ToArray();
+        pngByteLength = arr.Length;
+        return $"data:image/png;base64,{Convert.ToBase64String(arr)}";
+    }
+
+    private static byte[] DownscaleAndOpaque(byte[] src, int srcW, int srcH, int dstW, int dstH)
+    {
+        if (srcW == dstW && srcH == dstH)
+        {
+            for (var i = 3; i < src.Length; i += 4)
+            {
+                src[i] = 255;
+            }
+
+            return src;
+        }
+
+        var dst = new byte[dstW * dstH * 4];
+        for (var y = 0; y < dstH; y++)
+        {
+            var sy = (int)((long)y * srcH / dstH);
+            var srcRow = sy * srcW * 4;
+            var dstRow = y * dstW * 4;
+            for (var x = 0; x < dstW; x++)
+            {
+                var sx = (int)((long)x * srcW / dstW);
+                var s = srcRow + sx * 4;
+                var d = dstRow + x * 4;
+                dst[d] = src[s];
+                dst[d + 1] = src[s + 1];
+                dst[d + 2] = src[s + 2];
+                dst[d + 3] = 255;
+            }
+        }
+
+        return dst;
     }
 
     [StructLayout(LayoutKind.Sequential)]

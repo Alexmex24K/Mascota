@@ -376,20 +376,9 @@ aplicación. No te fíes de él en estos puntos:
 
 ## 11. Deuda conocida y huecos
 
-- **Sin tests.** Ver §9.
-- **`Core/Particles` y `Core/Audio` están cableados pero no los usa nadie.** Son
-  infraestructura genérica que se dejó a propósito para un uso futuro, no código muerto
-  por descuido.
-- **El pulpo no cruza entre monitores** a mitad de paso; vive en el monitor que lo
-  contiene.
-- **Dos burbujas pueden solaparse.** La de música y la del asistente se anclan las dos
-  sobre la cabeza del pulpo y comparten el mismo indicador de "quieto para la burbuja".
-  Si coinciden, se dibujan una encima de otra y la primera en terminar reanuda el
-  movimiento. No es frecuente y no rompe nada, pero está sin resolver.
-- **Un modelo sin acceso a la web cita URLs de memoria.** El asistente pide
-  expresamente que no se inventen direcciones y enseña el dominio antes de abrirlo, pero
-  un enlace citado puede llevar a un 404. Los enlaces de búsqueda, que se construyen
-  localmente, no tienen ese problema.
+- **`Core/Audio` está cableado pero desactivado a propósito** (`NullAudioService`), sin ficheros `.wav` incluidos.
+- **Tests de UI / Win32:** la lógica de `Core/` y `BubbleCoordinator` cuenta con suite unitaria en `DesktopPet.Tests` (`dotnet test DesktopPet.sln -c Release`), pero las ventanas Avalonia, el hook `WH_MOUSE_LL` y el renderizado en pantalla se siguen verificando con `debugMode`, logs y `SendInput` (ver §9).
+- **Resuelto recientemente:** `Core/Particles` ahora emite burbujas y salpicaduras en `Hiding`, `Emerging`, `Diving` y `Jumping`; `MultiMonitorBounds` permite cruzar entre monitores adyacentes; `BubbleCoordinator` evita el solapamiento entre la burbuja de música y la del asistente; y `AnswerLinkValidator` comprueba las URLs citadas antes de mostrarlas, sustituyendo enlaces rotos por una búsqueda local.
 
 ---
 

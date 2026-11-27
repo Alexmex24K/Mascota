@@ -111,6 +111,40 @@ public partial class FunctionsDrawerWindow : Window
         AnimateTo(open: !_isOpen);
     }
 
+    /// <summary>Opens the drawer without toggling it shut if already open (used by --demo).</summary>
+    public void OpenDrawer() => AnimateTo(open: true);
+
+    /// <summary>Closes the drawer cleanly (used by --demo).</summary>
+    public void CloseDrawer() => AnimateTo(open: false);
+
+    /// <summary>Programmatically opens the house flyout (used by --demo).</summary>
+    public void OpenHouseMenu()
+    {
+        var houseButton = this.FindControl<Button>("HouseButton");
+        if (houseButton is not null)
+        {
+            _flyout?.ShowAt(houseButton);
+        }
+    }
+
+    /// <summary>Programmatically triggers the Ask slot (used by --demo).</summary>
+    public void TriggerAsk()
+    {
+        _flyout?.Hide();
+        _isAwaitingPetArrival = false;
+        StopAutoHide();
+        AskRequested?.Invoke();
+    }
+
+    /// <summary>Programmatically triggers the History slot (used by --demo).</summary>
+    public void TriggerHistory()
+    {
+        _flyout?.Hide();
+        StopAutoHide();
+        HistoryRequested?.Invoke();
+        AnimateTo(open: false);
+    }
+
     private void AnimateTo(bool open)
     {
         if (_isOpen == open && _animTimer is null)

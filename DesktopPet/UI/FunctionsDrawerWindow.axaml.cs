@@ -254,7 +254,7 @@ public partial class FunctionsDrawerWindow : Window
     /// </summary>
     private void LoadSlotIcons()
     {
-        foreach (var name in new[] { "house_icon", "chat_icon", "history_icon" })
+        foreach (var name in new[] { "house_icon", "chat_icon", "history_icon", "settings_icon" })
         {
             var path = Path.Combine(AppContext.BaseDirectory, "Assets", "Sprites", $"{name}.png");
             if (!File.Exists(path))
@@ -275,6 +275,9 @@ public partial class FunctionsDrawerWindow : Window
 
     /// <summary>The history slot was pressed.</summary>
     public event Action? HistoryRequested;
+
+    /// <summary>The settings/token slot was pressed.</summary>
+    public event Action? SettingsRequested;
 
     /// <summary>The drawer itself is retracting, so any panel anchored beneath it should fold away too.</summary>
     public event Action? DrawerClosing;
@@ -306,6 +309,16 @@ public partial class FunctionsDrawerWindow : Window
             _flyout?.Hide();
             StopAutoHide();
             HistoryRequested?.Invoke();
+            AnimateTo(open: false);
+        };
+
+        var settingsButton = this.FindControl<Button>("SettingsButton")!;
+        settingsButton.IsVisible = _settings.Assistant.Enabled;
+        settingsButton.Click += (_, _) =>
+        {
+            _flyout?.Hide();
+            StopAutoHide();
+            SettingsRequested?.Invoke();
             AnimateTo(open: false);
         };
 

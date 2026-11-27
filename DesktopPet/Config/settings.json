@@ -61,10 +61,52 @@
     "readingLinkBonusSeconds": 3.0,
     "searchUrlTemplate": "https://www.google.com/search?q={0}",
     "providers": [
-      { "name": "groq", "baseUrl": "https://api.groq.com/openai/v1", "model": "openai/gpt-oss-120b",
-        "reasoningEffort": "low", "maxTokens": 700, "temperature": 0.7,
+      {
+        "name": "groq",
+        "baseUrl": "https://api.groq.com/openai/v1",
+        "model": "openai/gpt-oss-120b",
+        "reasoningEffort": "low",
+        "maxTokens": 700,
+        "temperature": 0.7,
         "signupUrl": "https://console.groq.com/keys",
-        "signupNote": "Solo pide un correo. No entrena con lo que le envies." }
+        "signupNote": "Muy rapido y gratuito. Solo pide correo, sin tarjeta."
+      },
+      {
+        "name": "gemini",
+        "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "model": "gemini-2.5-flash",
+        "maxTokens": 700,
+        "temperature": 0.7,
+        "signupUrl": "https://aistudio.google.com/apikey",
+        "signupNote": "Plan gratuito generoso con cuenta de Google en AI Studio."
+      },
+      {
+        "name": "openrouter",
+        "baseUrl": "https://openrouter.ai/api/v1",
+        "model": "meta-llama/llama-3.3-70b-instruct:free",
+        "maxTokens": 700,
+        "temperature": 0.7,
+        "signupUrl": "https://openrouter.ai/keys",
+        "signupNote": "Acceso a varios modelos :free (Llama, DeepSeek, Qwen) sin tarjeta."
+      },
+      {
+        "name": "cerebras",
+        "baseUrl": "https://api.cerebras.ai/v1",
+        "model": "llama-3.3-70b",
+        "maxTokens": 700,
+        "temperature": 0.7,
+        "signupUrl": "https://cloud.cerebras.ai/",
+        "signupNote": "Inferencia instantanea con cuota diaria gratuita."
+      },
+      {
+        "name": "mistral",
+        "baseUrl": "https://api.mistral.ai/v1",
+        "model": "mistral-small-latest",
+        "maxTokens": 700,
+        "temperature": 0.7,
+        "signupUrl": "https://console.mistral.ai/api-keys/",
+        "signupNote": "Plan Experiment gratuito con modelos rapidos en espanol."
+      }
     ]
   }
 }

@@ -1,96 +1,143 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:DesktopPet.UI"
         x:Class="DesktopPet.UI.AssistantSetupWindow"
-        Title="Conectar el asistente"
+        Title="Configurar token de IA"
         SystemDecorations="None"
-        Background="#231237"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
         CanResize="False"
         ShowInTaskbar="False"
         Topmost="True"
         WindowStartupLocation="CenterScreen"
-        Width="520"
-        Height="392">
+        Width="544"
+        Height="440">
     <Window.Styles>
         <Style Selector="TextBlock.h">
             <Setter Property="FontFamily" Value="Consolas" />
-            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontSize" Value="14" />
             <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Foreground" Value="#ece4f6" />
+            <Setter Property="Foreground" Value="#CDE1FF" />
         </Style>
         <Style Selector="TextBlock.p">
             <Setter Property="FontFamily" Value="Consolas" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Foreground" Value="#a894be" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="#8E57AA" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style Selector="TextBlock.step">
             <Setter Property="FontFamily" Value="Consolas" />
             <Setter Property="FontSize" Value="12" />
-            <Setter Property="Foreground" Value="#d6beeb" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="#F1F0FD" />
             <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="Button.pixelBtn">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Background" Value="#352852" />
+            <Setter Property="Foreground" Value="#F1F0FD" />
+            <Setter Property="BorderBrush" Value="#171324" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.pixelBtn:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#76468E" />
+            <Setter Property="BorderBrush" Value="#CDE1FF" />
+        </Style>
+        <Style Selector="Button.pixelPrimary">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Background" Value="#8E57AA" />
+            <Setter Property="Foreground" Value="#F1F0FD" />
+            <Setter Property="BorderBrush" Value="#171324" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="16,6" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.pixelPrimary:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#76468E" />
+            <Setter Property="BorderBrush" Value="#CDE1FF" />
         </Style>
     </Window.Styles>
 
-    <Border BorderBrush="#966ec8" BorderThickness="2">
-        <DockPanel LastChildFill="True">
+    <Panel>
+        <ui:PixelPanelCanvas />
+        <DockPanel Margin="6" LastChildFill="True">
 
             <!-- Arrastrable desde aqui: la ventana no tiene barra de titulo del sistema. -->
-            <Border Name="DragHandle" DockPanel.Dock="Top" Background="#3a2252" Padding="14,12" Cursor="SizeAll">
-                <StackPanel Spacing="5">
-                    <TextBlock Classes="h" Text="Conectar el asistente" />
-                    <TextBlock Classes="p" Text="Arrastra esta barra para mover la ventana." />
-                </StackPanel>
-            </Border>
-
-            <Border DockPanel.Dock="Bottom" Background="#3a2252" Padding="14,10">
-                <Grid ColumnDefinitions="*,Auto,Auto">
-                    <TextBlock Grid.Column="0" Name="StatusText" Classes="p" VerticalAlignment="Center" Text="" />
-                    <Button Grid.Column="1" Name="LaterButton" Content="Ahora no"
-                            Background="#4a2d68" Foreground="#d6beeb" BorderThickness="0" CornerRadius="0"
-                            Padding="10,6" Margin="0,0,8,0" Cursor="Hand" FontFamily="Consolas" FontSize="12" />
-                    <Button Grid.Column="2" Name="ConnectButton" Content="Conectar"
-                            Background="#966ec8" Foreground="White" BorderThickness="0" CornerRadius="0"
-                            Padding="20,6" Cursor="Hand" FontFamily="Consolas" FontSize="12" />
+            <Border Name="DragHandle" DockPanel.Dock="Top" Background="#352852" Padding="14,10" Cursor="SizeAll">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Grid.Column="0" Spacing="3">
+                        <TextBlock Classes="h" Text="CONFIGURAR TOKEN DE IA" />
+                        <TextBlock Classes="p" Text="Arrastra esta barra para mover · Esc para cerrar" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Name="ProviderBadge"
+                               FontFamily="Consolas" FontSize="11" FontWeight="Bold"
+                               Foreground="#CDE1FF" VerticalAlignment="Center" />
                 </Grid>
             </Border>
 
-            <StackPanel Margin="16" Spacing="14">
+            <Rectangle DockPanel.Dock="Top" Height="2" Fill="#171324" />
 
-                <StackPanel Spacing="4">
-                    <TextBlock Classes="step" Text="1 · Crea la cuenta en Groq" />
-                    <TextBlock Classes="p" Text="Solo pide un correo. Ni tarjeta, ni telefono. Y no entrena con lo que le envies." />
-                    <Button Name="SignupButton" Content="Abrir el registro de Groq"
-                            HorizontalAlignment="Left" Margin="0,4,0,0"
-                            Background="#4a2d68" Foreground="#d6beeb" BorderThickness="0" CornerRadius="0"
-                            Padding="12,7" Cursor="Hand" FontFamily="Consolas" FontSize="12" />
+            <Border DockPanel.Dock="Bottom" Background="#352852" Padding="14,10">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                    <TextBlock Grid.Column="0" Name="StatusText" Classes="p" VerticalAlignment="Center" Text="" Margin="0,0,8,0" />
+                    <Button Grid.Column="1" Name="ClearKeyButton" Classes="pixelBtn" Content="Borrar clave"
+                            Margin="0,0,8,0" IsVisible="False" />
+                    <Button Grid.Column="2" Name="LaterButton" Classes="pixelBtn" Content="Cerrar"
+                            Margin="0,0,8,0" />
+                    <Button Grid.Column="3" Name="ConnectButton" Classes="pixelPrimary" Content="Guardar" />
+                </Grid>
+            </Border>
+
+            <Rectangle DockPanel.Dock="Bottom" Height="2" Fill="#171324" />
+
+            <StackPanel Margin="16,14" Spacing="12">
+
+                <StackPanel Spacing="6">
+                    <TextBlock Classes="step" Text="1 · Elige proveedor de IA gratuito" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <ComboBox Grid.Column="0" Name="ProviderPicker"
+                                  HorizontalAlignment="Stretch"
+                                  FontFamily="Consolas" FontSize="12"
+                                  Background="#171324" Foreground="#F1F0FD"
+                                  BorderBrush="#76468E" BorderThickness="2" CornerRadius="0" />
+                        <Button Grid.Column="1" Name="SignupButton" Classes="pixelBtn"
+                                Content="Obtener token" Margin="8,0,0,0" />
+                    </Grid>
+                    <TextBlock Name="ProviderNote" Classes="p" Text="" />
                 </StackPanel>
 
-                <Rectangle Height="1" Fill="#3a2252" />
+                <Rectangle Height="2" Fill="#352852" />
 
-                <StackPanel Spacing="4">
-                    <TextBlock Classes="step" Text="2 · Pega aqui la clave que te den" />
-                    <TextBlock Classes="p" Text="Empieza por gsk_ . Se guarda solo en este equipo, en un archivo que git ignora." />
-                    <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,4,0,0">
+                <StackPanel Spacing="6">
+                    <TextBlock Classes="step" Text="2 · Pega tu API key / token" />
+                    <TextBlock Name="ProviderHint" Classes="p"
+                               Text="Se valida con una peticion real y se guarda solo en Config/ai-keys.json (ignorado por git)." />
+                    <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2,0,0">
                         <TextBox Grid.Column="0" Name="KeyBox"
                                  PasswordChar="•"
-                                 Watermark="gsk_..."
+                                 Watermark="Pega aqui tu API key..."
                                  FontFamily="Consolas" FontSize="12"
-                                 Background="#170e25" Foreground="#ece4f6"
-                                 CaretBrush="#966ec8" BorderThickness="0" Padding="8,7" />
-                        <!-- Lee el portapapeles directamente: no depende de que la caja tenga el foco. -->
-                        <Button Grid.Column="1" Name="PasteButton" Content="Pegar" Margin="6,0,0,0"
-                                Background="#4a2d68" Foreground="#d6beeb" BorderThickness="0" CornerRadius="0"
-                                Padding="12,7" Cursor="Hand" FontFamily="Consolas" FontSize="12"
+                                 Background="#171324" Foreground="#F1F0FD"
+                                 CaretBrush="#CDE1FF" SelectionBrush="#76468E"
+                                 BorderBrush="#352852" BorderThickness="2" CornerRadius="0"
+                                 Padding="8,7" />
+                        <Button Grid.Column="1" Name="PasteButton" Classes="pixelBtn" Content="Pegar" Margin="6,0,0,0"
                                 ToolTip.Tip="Pegar desde el portapapeles" />
-                        <Button Grid.Column="2" Name="RevealButton" Content="Ver" Margin="6,0,0,0"
-                                Background="#4a2d68" Foreground="#d6beeb" BorderThickness="0" CornerRadius="0"
-                                Padding="12,7" Cursor="Hand" FontFamily="Consolas" FontSize="12"
+                        <Button Grid.Column="2" Name="RevealButton" Classes="pixelBtn" Content="Ver" Margin="6,0,0,0"
                                 ToolTip.Tip="Mostrar u ocultar la clave" />
                     </Grid>
-                    <TextBlock Name="LengthHint" Classes="p" Text="" Margin="0,2,0,0" />
+                    <TextBlock Name="LengthHint" Classes="p" Text="" />
                 </StackPanel>
 
             </StackPanel>
         </DockPanel>
-    </Border>
+    </Panel>
 </Window>

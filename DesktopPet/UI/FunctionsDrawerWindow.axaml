@@ -11,7 +11,7 @@
         Topmost="True"
         WindowStartupLocation="Manual"
         SizeToContent="Manual"
-        Width="164"
+        Width="212"
         Height="52">
     <Window.Styles>
         <!-- Strip Avalonia's grey rounded Fluent flyout presenter so only our 2px pixel-art panel renders. -->
@@ -134,6 +134,10 @@
 
             <Button Name="HistoryButton" Classes="slot" ToolTip.Tip="Ver respuestas anteriores">
                 <Image Name="history_iconImage" Width="32" Height="32" RenderOptions.BitmapInterpolationMode="None" />
+            </Button>
+
+            <Button Name="SettingsButton" Classes="slot" ToolTip.Tip="Configurar token de IA">
+                <Image Name="settings_iconImage" Width="32" Height="32" RenderOptions.BitmapInterpolationMode="None" />
             </Button>
 
         </StackPanel>

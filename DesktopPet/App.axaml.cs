@@ -208,6 +208,17 @@ public partial class App : Application
 
                 history.ShowHistory();
             };
+
+            drawer.SettingsRequested += () =>
+            {
+                input.Collapse();
+                if (history.IsVisible)
+                {
+                    history.Hide();
+                }
+
+                setup.ShowSetup();
+            };
         }
         else
         {

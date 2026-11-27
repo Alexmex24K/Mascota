@@ -11,8 +11,8 @@
         Topmost="True"
         WindowStartupLocation="Manual"
         SizeToContent="Manual"
-        Width="428"
-        Height="116">
+        Width="444"
+        Height="122">
     <Window.Styles>
         <Style Selector="Button.pixelSend">
             <Setter Property="FontFamily" Value="Consolas" />
@@ -32,19 +32,44 @@
         <Style Selector="Button.pixelSend:pressed /template/ ContentPresenter">
             <Setter Property="Background" Value="#352852" />
         </Style>
+
+        <Style Selector="ToggleButton.pixelEye">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Background" Value="#352852" />
+            <Setter Property="Foreground" Value="#F1F0FD" />
+            <Setter Property="BorderBrush" Value="#171324" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="ToggleButton.pixelEye:checked /template/ ContentPresenter">
+            <Setter Property="Background" Value="#8E57AA" />
+            <Setter Property="BorderBrush" Value="#CDE1FF" />
+            <Setter Property="TextBlock.Foreground" Value="#CDE1FF" />
+        </Style>
     </Window.Styles>
 
     <Panel>
         <ui:PixelPanelCanvas />
         <DockPanel Margin="12,10,12,10" LastChildFill="True">
 
-            <TextBlock Name="StatusText"
-                       DockPanel.Dock="Bottom"
-                       Margin="2,6,2,0"
-                       FontFamily="Consolas"
-                       FontSize="11"
-                       Foreground="#CDE1FF"
-                       Text="Enter para enviar · Esc para cerrar" />
+            <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="2,6,0,0">
+                <TextBlock Grid.Column="0"
+                           Name="StatusText"
+                           VerticalAlignment="Center"
+                           FontFamily="Consolas"
+                           FontSize="11"
+                           Foreground="#CDE1FF"
+                           Text="Enter para enviar · Esc para cerrar" />
+                <ToggleButton Grid.Column="1"
+                              Name="ScreenToggle"
+                              Classes="pixelEye"
+                              Content="Ver pantalla"
+                              ToolTip.Tip="Adjunta una captura de tu pantalla (tambien se activa sola si preguntas por la pantalla)" />
+            </Grid>
 
             <Button Name="SendButton"
                     Classes="pixelSend"
@@ -56,7 +81,7 @@
             <TextBox Name="PromptBox"
                      AcceptsReturn="False"
                      TextWrapping="Wrap"
-                     Watermark="Preguntale algo al pulpo..."
+                     Watermark="Preguntale algo al pulpo (o sobre tu pantalla)..."
                      FontFamily="Consolas"
                      FontSize="13"
                      Background="#171324"

@@ -47,12 +47,15 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
     // the setup window takes effect on the next question instead of the next launch.
     public bool IsConfigured => _keys.Has(_settings.Name);
 
-    public async Task<AskResult> AskAsync(IReadOnlyList<ChatTurn> context, string prompt, CancellationToken token)
+    public Task<AskResult> AskAsync(IReadOnlyList<ChatTurn> context, string prompt, CancellationToken token)
+        => AskAsync(context, prompt, null, token);
+
+    public async Task<AskResult> AskAsync(IReadOnlyList<ChatTurn> context, string prompt, string? imageDataUrl, CancellationToken token)
     {
         var apiKey = _keys.For(_settings.Name);
         return apiKey is null
             ? AskResult.NotConfigured
-            : await SendAsync(apiKey, context, prompt, token);
+            : await SendAsync(apiKey, context, prompt, imageDataUrl, token);
     }
 
     /// <summary>
@@ -67,7 +70,7 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
     /// </summary>
     public Task<AskResult> TryKeyAsync(string candidateKey, CancellationToken token)
     {
-        return SendAsync(candidateKey.Trim(), Array.Empty<ChatTurn>(), "Responde solo OK.", token);
+        return SendAsync(candidateKey.Trim(), Array.Empty<ChatTurn>(), "Responde solo OK.", null, token);
     }
 
     /// <summary>
@@ -259,14 +262,14 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
             && !lower.Contains("music");
     }
 
-    private async Task<AskResult> SendAsync(string apiKey, IReadOnlyList<ChatTurn> context, string prompt, CancellationToken token)
+    private async Task<AskResult> SendAsync(string apiKey, IReadOnlyList<ChatTurn> context, string prompt, string? imageDataUrl, CancellationToken token)
     {
         HttpResponseMessage response;
         string payload;
 
         try
         {
-            payload = BuildPayload(context, prompt);
+            payload = BuildPayload(context, prompt, imageDataUrl);
         }
         catch (Exception ex)
         {
@@ -372,7 +375,7 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
         }
     }
 
-    private string BuildPayload(IReadOnlyList<ChatTurn> context, string prompt)
+    private string BuildPayload(IReadOnlyList<ChatTurn> context, string prompt, string? imageDataUrl = null)
     {
         var buffer = new System.IO.MemoryStream();
         var effectiveMaxTokens = _settings.MaxTokens;
@@ -405,7 +408,14 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
                 WriteMessage(json, turn.Role, turn.Content);
             }
 
-            WriteMessage(json, ChatTurn.User, prompt);
+            if (string.IsNullOrWhiteSpace(imageDataUrl))
+            {
+                WriteMessage(json, ChatTurn.User, prompt);
+            }
+            else
+            {
+                WriteMultimodalUserMessage(json, prompt, imageDataUrl);
+            }
 
             json.WriteEndArray();
             json.WriteEndObject();
@@ -419,6 +429,28 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
         json.WriteStartObject();
         json.WriteString("role", role);
         json.WriteString("content", content);
+        json.WriteEndObject();
+    }
+
+    private static void WriteMultimodalUserMessage(Utf8JsonWriter json, string prompt, string imageDataUrl)
+    {
+        json.WriteStartObject();
+        json.WriteString("role", ChatTurn.User);
+        json.WriteStartArray("content");
+
+        json.WriteStartObject();
+        json.WriteString("type", "text");
+        json.WriteString("text", prompt);
+        json.WriteEndObject();
+
+        json.WriteStartObject();
+        json.WriteString("type", "image_url");
+        json.WriteStartObject("image_url");
+        json.WriteString("url", imageDataUrl);
+        json.WriteEndObject();
+        json.WriteEndObject();
+
+        json.WriteEndArray();
         json.WriteEndObject();
     }
 

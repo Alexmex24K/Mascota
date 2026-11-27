@@ -33,6 +33,7 @@ public sealed class AssistantService
     private readonly ConversationStore _store;
     private readonly AssistantSettings _settings;
     private readonly IAnswerLinkValidator _linkValidator;
+    private readonly IScreenCaptureService? _screenCapture;
     private readonly ILogger<AssistantService> _logger;
 
     public AssistantService(
@@ -40,12 +41,14 @@ public sealed class AssistantService
         ConversationStore store,
         IConfigurationService config,
         IAnswerLinkValidator linkValidator,
-        ILogger<AssistantService> logger)
+        ILogger<AssistantService> logger,
+        IScreenCaptureService? screenCapture = null)
     {
         _providers = providers.ToArray();
         _store = store;
         _settings = config.Settings.Assistant;
         _linkValidator = linkValidator;
+        _screenCapture = screenCapture;
         _logger = logger;
 
         var configured = _providers.Where(p => p.IsConfigured).Select(p => p.Name).ToArray();
@@ -104,7 +107,7 @@ public sealed class AssistantService
     /// <summary>True when at least one provider has a key, so the UI can say why nothing will happen.</summary>
     public bool IsUsable => _providers.Any(p => p.IsConfigured);
 
-    public async Task<AssistantAnswer> AskAsync(string prompt, CancellationToken token)
+    public async Task<AssistantAnswer> AskAsync(string prompt, CancellationToken token, bool includeScreen = false)
     {
         prompt = prompt.Trim();
         if (prompt.Length == 0)
@@ -114,11 +117,21 @@ public sealed class AssistantService
 
         if (!IsUsable)
         {
-            return new AssistantAnswer(false, "Todavia no me has conectado. Pulsa el bocadillo del cajon para hacerlo.", null);
+            return new AssistantAnswer(false, "Todavia no me has conectado. Pulsa el engranaje del cajon para hacerlo.", null);
+        }
+
+        string? imageDataUrl = null;
+        if ((includeScreen || ScreenVisionIntent.NeedsScreen(prompt)) && _screenCapture is not null)
+        {
+            imageDataUrl = _screenCapture.CaptureScreenDataUrl();
+            if (imageDataUrl is not null)
+            {
+                _logger.LogInformation("Attached screen capture to assistant prompt");
+            }
         }
 
         var context = _store.RecentContext(_settings.ContextTurns, _settings.ContextCharBudget);
-        _logger.LogDebug("Asking with {Count} remembered messages as context", context.Count);
+        _logger.LogDebug("Asking with {Count} remembered messages as context (screen={HasScreen})", context.Count, imageDataUrl is not null);
 
         var failures = new List<string>();
 
@@ -126,7 +139,7 @@ public sealed class AssistantService
         {
             token.ThrowIfCancellationRequested();
 
-            var result = await provider.AskAsync(context, prompt, token);
+            var result = await provider.AskAsync(context, prompt, imageDataUrl, token);
 
             switch (result.Outcome)
             {

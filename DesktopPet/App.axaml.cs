@@ -355,6 +355,7 @@ public partial class App : Application
         });
 
         services.AddSingleton<IAnswerLinkValidator, AnswerLinkValidator>();
+        services.AddSingleton<IScreenCaptureService, Win32ScreenCaptureService>();
         services.AddSingleton<AssistantService>();
         services.AddSingleton<AssistantInputWindow>();
         services.AddSingleton<AssistantBubbleWindow>();

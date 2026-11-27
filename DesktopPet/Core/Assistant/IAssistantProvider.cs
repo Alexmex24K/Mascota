@@ -50,4 +50,8 @@ public interface IAssistantProvider
     bool IsConfigured { get; }
 
     Task<AskResult> AskAsync(IReadOnlyList<ChatTurn> context, string prompt, CancellationToken token);
+
+    /// <summary>Multimodal overload accepting an optional base64 PNG data URL of the user's screen.</summary>
+    Task<AskResult> AskAsync(IReadOnlyList<ChatTurn> context, string prompt, string? imageDataUrl, CancellationToken token)
+        => AskAsync(context, prompt, token);
 }

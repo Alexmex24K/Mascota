@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
@@ -33,6 +34,7 @@ public partial class AssistantInputWindow : Window
     private TextBox _promptBox = null!;
     private TextBlock _statusText = null!;
     private Button _sendButton = null!;
+    private ToggleButton _screenToggle = null!;
 
     private DispatcherTimer? _animTimer;
     private DateTime _animStartUtc;
@@ -58,6 +60,7 @@ public partial class AssistantInputWindow : Window
         _promptBox = this.FindControl<TextBox>("PromptBox")!;
         _statusText = this.FindControl<TextBlock>("StatusText")!;
         _sendButton = this.FindControl<Button>("SendButton")!;
+        _screenToggle = this.FindControl<ToggleButton>("ScreenToggle")!;
 
         _sendButton.Click += (_, _) => _ = SubmitAsync();
         _promptBox.KeyDown += OnPromptKeyDown;
@@ -142,12 +145,14 @@ public partial class AssistantInputWindow : Window
         var cts = new CancellationTokenSource();
         _inFlight = cts;
 
-        SetBusy(true, "Pensando...");
+        var forceScreen = _screenToggle.IsChecked == true;
+        var willSeeScreen = forceScreen || ScreenVisionIntent.NeedsScreen(prompt);
+        SetBusy(true, willSeeScreen ? "Viendo la pantalla..." : "Pensando...");
 
         AssistantAnswer answer;
         try
         {
-            answer = await _assistant.AskAsync(prompt, cts.Token);
+            answer = await _assistant.AskAsync(prompt, cts.Token, includeScreen: forceScreen);
         }
         catch (OperationCanceledException)
         {
@@ -163,6 +168,7 @@ public partial class AssistantInputWindow : Window
             if (ReferenceEquals(_inFlight, cts))
             {
                 _inFlight = null;
+                _screenToggle.IsChecked = false;
                 SetBusy(false, "Enter para enviar · Esc para cerrar");
             }
         }
@@ -181,6 +187,7 @@ public partial class AssistantInputWindow : Window
     {
         _sendButton.IsEnabled = !busy;
         _promptBox.IsEnabled = !busy;
+        _screenToggle.IsEnabled = !busy;
         _statusText.Text = status;
     }
 

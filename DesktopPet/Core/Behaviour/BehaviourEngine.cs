@@ -291,13 +291,13 @@ public sealed class BehaviourEngine : IBehaviourEngine
         }
     }
 
-    /// <summary>True when fleeing in <paramref name="fleeDirection"/> would immediately run into a screen edge already reached.</summary>
+    /// <summary>True when fleeing in <paramref name="fleeDirection"/> would immediately run into a hard outer screen edge.</summary>
     private static bool IsAtEdge(PetContext context, int fleeDirection)
     {
         var bounds = context.Bounds;
         return fleeDirection < 0
-            ? context.Body.X <= bounds.Left + EdgeEpsilon
-            : context.Body.X >= bounds.Right - EdgeEpsilon;
+            ? bounds.HasLeftWall && context.Body.X <= bounds.Left + EdgeEpsilon
+            : bounds.HasRightWall && context.Body.X >= bounds.Right - EdgeEpsilon;
     }
 
     /// <summary>Reacts to a click with a brief idle-variety pose, if nothing higher-priority is in progress.</summary>

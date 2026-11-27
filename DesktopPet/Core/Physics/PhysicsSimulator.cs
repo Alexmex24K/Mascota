@@ -96,14 +96,14 @@ public sealed class PhysicsSimulator : IPhysicsSimulator
 
     private static void ResolveWallCollision(PhysicsBody body, PhysicsBounds bounds)
     {
-        if (body.X < bounds.Left)
+        if (bounds.HasLeftWall && body.X < bounds.Left)
         {
             body.X = bounds.Left;
             body.VelocityX = Math.Abs(body.VelocityX);
             body.DesiredVelocityX = Math.Abs(body.DesiredVelocityX);
             body.FacingDirection = 1;
         }
-        else if (body.X > bounds.Right)
+        else if (bounds.HasRightWall && body.X > bounds.Right)
         {
             body.X = bounds.Right;
             body.VelocityX = -Math.Abs(body.VelocityX);

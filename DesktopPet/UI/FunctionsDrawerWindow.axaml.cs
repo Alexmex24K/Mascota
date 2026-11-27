@@ -136,6 +136,8 @@ public partial class FunctionsDrawerWindow : Window
         {
             _isAwaitingPetArrival = false;
             StopAutoHide();
+            _flyout?.Hide();
+            DrawerClosing?.Invoke();
         }
 
         _animTimer?.Stop();
@@ -262,11 +264,17 @@ public partial class FunctionsDrawerWindow : Window
         }
     }
 
+    /// <summary>The house slot's duration flyout is about to open, so sibling panels can close first.</summary>
+    public event Action? HouseOpening;
+
     /// <summary>The chat slot was pressed. The drawer does not know or care what opens.</summary>
     public event Action? AskRequested;
 
     /// <summary>The history slot was pressed.</summary>
     public event Action? HistoryRequested;
+
+    /// <summary>The drawer itself is retracting, so any panel anchored beneath it should fold away too.</summary>
+    public event Action? DrawerClosing;
 
     private void WireUpMenu()
     {
@@ -280,6 +288,9 @@ public partial class FunctionsDrawerWindow : Window
 
         askButton.Click += (_, _) =>
         {
+            // Close the house flyout if it was open so the two menus never overlap.
+            _flyout?.Hide();
+
             // The panel unfolds from under the bar, so the bar stays put while it is up — the
             // countdown would otherwise retract the drawer out from over an open prompt box.
             _isAwaitingPetArrival = false;
@@ -289,6 +300,7 @@ public partial class FunctionsDrawerWindow : Window
 
         this.FindControl<Button>("HistoryButton")!.Click += (_, _) =>
         {
+            _flyout?.Hide();
             StopAutoHide();
             HistoryRequested?.Invoke();
             AnimateTo(open: false);
@@ -316,6 +328,7 @@ public partial class FunctionsDrawerWindow : Window
         flyout.Opening += (_, _) =>
         {
             _isFlyoutOpen = true;
+            HouseOpening?.Invoke();
 
             var inHouse = _mainWindow.IsInHouse;
             sendAwayPanel.IsVisible = !inHouse;

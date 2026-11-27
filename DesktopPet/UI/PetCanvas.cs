@@ -23,9 +23,10 @@ public sealed class PetCanvas : Control
     private static readonly IBrush ShadowBrush = new SolidColorBrush(Color.FromArgb(140, 20, 10, 30));
     private static readonly IBrush SparkleBrush = new SolidColorBrush(Color.FromArgb(230, 255, 245, 200));
     private static readonly IBrush GlowBrush = new SolidColorBrush(Color.FromArgb(90, 190, 140, 255));
-    private static readonly IBrush BubbleFillBrush = new SolidColorBrush(Color.FromArgb(85, 165, 225, 255));
-    private static readonly IPen BubbleRimPen = new Pen(new SolidColorBrush(Color.FromArgb(200, 230, 248, 255)), 1.0);
-    private static readonly IBrush SplashBrush = new SolidColorBrush(Color.FromArgb(215, 140, 215, 255));
+    private static readonly IBrush BubbleFillBrush = new SolidColorBrush(Color.FromArgb(95, 165, 225, 255));
+    private static readonly IBrush BubbleRimBrush = new SolidColorBrush(Color.FromArgb(210, 215, 242, 255));
+    private static readonly IBrush BubbleHighlightBrush = new SolidColorBrush(Color.FromArgb(245, 255, 255, 255));
+    private static readonly IBrush SplashBrush = new SolidColorBrush(Color.FromArgb(220, 145, 218, 255));
 
     public PetEngineService? Engine { get; set; }
     public SpriteAtlas? Atlas { get; set; }
@@ -213,22 +214,74 @@ public sealed class PetCanvas : Control
 
     private void DrawParticles(DrawingContext context, double anchorX, double anchorY)
     {
-        foreach (var particle in Engine!.Particles.ActiveParticles)
+        var particles = Engine!.Particles.ActiveParticles;
+        if (particles.Count == 0)
         {
-            var opacity = Math.Clamp(1.0 - particle.LifeRatio, 0, 1);
-            var (brush, pen, size) = particle.Kind switch
-            {
-                ParticleKind.Bubble => (BubbleFillBrush, BubbleRimPen, particle.Size),
-                ParticleKind.Splash => (SplashBrush, (IPen?)null, particle.Size * (1 - particle.LifeRatio * 0.4)),
-                ParticleKind.Glow => (GlowBrush, (IPen?)null, particle.Size * (1 + particle.LifeRatio)),
-                _ => (SparkleBrush, (IPen?)null, particle.Size),
-            };
+            return;
+        }
 
-            using (context.PushOpacity(opacity))
+        // Match the octopus sprite's exact pixel size so every particle sits on the same crisp
+        // pixel-art grid rather than looking like smooth vector circles next to a 32x32 sprite.
+        var px = Math.Max(1.0, Settings!.SpriteScale * Engine.Animation.CurrentRenderScale);
+
+        using (context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased }))
+        {
+            foreach (var particle in particles)
             {
-                var rect = new Rect(anchorX + particle.X - size / 2, anchorY + particle.Y - size / 2, size, size);
-                context.DrawGeometry(brush, pen, new EllipseGeometry(rect));
+                var opacity = Math.Clamp(1.0 - particle.LifeRatio, 0, 1);
+                var gx = Math.Round((anchorX + particle.X) / px) * px;
+                var gy = Math.Round((anchorY + particle.Y) / px) * px;
+
+                using (context.PushOpacity(opacity))
+                {
+                    switch (particle.Kind)
+                    {
+                        case ParticleKind.Bubble:
+                            DrawPixelBubble(context, gx, gy, px, large: particle.Size >= 6.0);
+                            break;
+
+                        case ParticleKind.Splash:
+                        {
+                            // Start as a 2x2 pixel droplet when fresh and shrink to 1x1 as it fades.
+                            var blocks = particle.LifeRatio < 0.45 && particle.Size >= 4.2 ? 2 : 1;
+                            var side = blocks * px;
+                            context.FillRectangle(SplashBrush, new Rect(gx, gy, side, side));
+                            break;
+                        }
+
+                        case ParticleKind.Glow:
+                        {
+                            var side = 2 * px;
+                            context.FillRectangle(GlowBrush, new Rect(gx - px, gy - px, side, side));
+                            break;
+                        }
+
+                        default:
+                            context.FillRectangle(SparkleBrush, new Rect(gx, gy, px, px));
+                            break;
+                    }
+                }
             }
         }
+    }
+
+    private static void DrawPixelBubble(DrawingContext context, double gx, double gy, double px, bool large)
+    {
+        if (!large)
+        {
+            // Compact 2x2 pixel bubble with a crisp 1x1 specular pixel at top-left.
+            context.FillRectangle(BubbleFillBrush, new Rect(gx, gy, 2 * px, 2 * px));
+            context.FillRectangle(BubbleHighlightBrush, new Rect(gx, gy, px, px));
+            return;
+        }
+
+        // Classic 3x3 pixel bubble (missing corners): top/bottom/left/right rim + center fill +
+        // 1x1 top-left highlight pixel, all strictly sized to the octopus's pixel grid.
+        context.FillRectangle(BubbleRimBrush, new Rect(gx, gy - px, px, px));
+        context.FillRectangle(BubbleRimBrush, new Rect(gx, gy + px, px, px));
+        context.FillRectangle(BubbleRimBrush, new Rect(gx - px, gy, px, px));
+        context.FillRectangle(BubbleRimBrush, new Rect(gx + px, gy, px, px));
+        context.FillRectangle(BubbleFillBrush, new Rect(gx, gy, px, px));
+        context.FillRectangle(BubbleHighlightBrush, new Rect(gx, gy - px, px, px));
     }
 }

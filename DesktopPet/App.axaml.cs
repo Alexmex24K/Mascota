@@ -157,11 +157,31 @@ public partial class App : Application
             var assistant = _serviceProvider!.GetRequiredService<AssistantService>();
             var setup = _serviceProvider!.GetRequiredService<AssistantSetupWindow>();
 
+            var history = _serviceProvider!.GetRequiredService<AssistantHistoryWindow>();
+
+            // Clicking any other drawer option closes sibling panels so two menus never stack on
+            // top of each other beneath the bar.
+            drawer.HouseOpening += () =>
+            {
+                input.Collapse();
+                if (setup.IsVisible)
+                {
+                    setup.Hide();
+                }
+            };
+
+            drawer.DrawerClosing += () => input.Collapse();
+
             // Asking with no key would only ever produce the same "configure me" bubble, so the very
             // first use goes to setup instead — and straight on to the prompt box once a key is in.
             setup.Configured += input.Open;
             drawer.AskRequested += () =>
             {
+                if (history.IsVisible)
+                {
+                    history.Hide();
+                }
+
                 if (assistant.IsUsable)
                 {
                     input.Open();
@@ -172,9 +192,22 @@ public partial class App : Application
                 }
             };
             input.Answered += bubble.Show;
-        }
 
-        drawer.HistoryRequested += () => _serviceProvider!.GetRequiredService<AssistantHistoryWindow>().ShowHistory();
+            drawer.HistoryRequested += () =>
+            {
+                input.Collapse();
+                if (setup.IsVisible)
+                {
+                    setup.Hide();
+                }
+
+                history.ShowHistory();
+            };
+        }
+        else
+        {
+            drawer.HistoryRequested += () => _serviceProvider!.GetRequiredService<AssistantHistoryWindow>().ShowHistory();
+        }
 
         var gestureWatcher = _serviceProvider!.GetRequiredService<ITopEdgeGestureWatcher>();
 

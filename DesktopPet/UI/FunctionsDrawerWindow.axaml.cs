@@ -30,7 +30,7 @@ public partial class FunctionsDrawerWindow : Window
     private const double AnimDurationSeconds = 0.22;
 
     /// <summary>Height of the bar itself, so sibling panels know where its underside is without guessing.</summary>
-    public const double BarHeight = 60.0;
+    public const double BarHeight = 52.0;
 
     /// <summary>Seconds the drawer stays down once left alone before it retracts by itself.</summary>
     private const double AutoHideSeconds = 4.0;

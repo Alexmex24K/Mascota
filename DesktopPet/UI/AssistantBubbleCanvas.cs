@@ -24,11 +24,11 @@ public sealed class AssistantBubbleCanvas : Control
     private const double LinkPadX = 8.0;
     private const double LinkPadY = 5.0;
 
-    private static readonly IBrush TextBrush = new SolidColorBrush(Color.FromRgb(0xf4, 0xee, 0xff));
-    private static readonly IBrush FooterBrush = new SolidColorBrush(Color.FromRgb(0x98, 0x80, 0xb8));
+    private static readonly IBrush TextBrush = PixelArtFrame.LightTextBrush;
+    private static readonly IBrush FooterBrush = PixelArtFrame.PurpleBrush;
     private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.FromRgb(0xff, 0x8f, 0xb1));
-    private static readonly IBrush LinkTextBrush = new SolidColorBrush(Color.FromRgb(0xe2, 0xc9, 0xff));
-    private static readonly IBrush LinkBgBrush = new SolidColorBrush(Color.FromRgb(0x4a, 0x2a, 0x73));
+    private static readonly IBrush LinkTextBrush = PixelArtFrame.IceBlueBrush;
+    private static readonly IBrush LinkBgBrush = PixelArtFrame.ElevatedBrush;
 
     /// <summary>0 (retracted into the pet) to 1 (fully shown).</summary>
     public double Scale { get; set; }
@@ -183,12 +183,12 @@ public sealed class AssistantBubbleCanvas : Control
                 var badgeH = Math.Round(link.Height + (LinkPadY * 2));
                 var badgeRect = new Rect(Math.Round(left), badgeY, badgeW, badgeH);
 
-                // Crisp pixel-art clickable button box for the link
+                // Crisp 2px-grid pixel-art clickable button box for the link
                 using (context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased }))
                 {
                     context.FillRectangle(PixelArtFrame.OutlineBrush, new Rect(badgeRect.X - 2, badgeRect.Y - 2, badgeRect.Width + 4, badgeRect.Height + 4));
                     context.FillRectangle(LinkBgBrush, badgeRect);
-                    context.FillRectangle(PixelArtFrame.HighlightBrush, new Rect(badgeRect.X, badgeRect.Y, badgeRect.Width, 2));
+                    context.FillRectangle(PixelArtFrame.PurpleBrush, new Rect(badgeRect.X, badgeRect.Y, badgeRect.Width, 2));
                 }
 
                 context.DrawText(link, new Point(badgeRect.X + LinkPadX, badgeRect.Y + LinkPadY));

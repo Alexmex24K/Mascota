@@ -6,209 +6,202 @@ using Avalonia.Media;
 namespace DesktopPet.UI;
 
 /// <summary>
-/// Shared 16-bit pixel-art UI chrome renderer used across the functions drawer, prompt panel,
-/// now-playing bubble, and assistant dialogue bubble. Every corner, bevel, divider, and speech
-/// tail is drawn on a fixed integer pixel grid (<see cref="Px"/>) with <see cref="EdgeMode.Aliased"/>
-/// so nothing ever stretches, blurs, or drifts apart visually between windows.
+/// Shared pixel-art UI chrome renderer locked to the exact same <see cref="Px"/> = 2px pixel
+/// density as <c>octopus_atlas.png</c> (at <c>SpriteScale = 2.0</c>), the 16x16 drawer icons
+/// (rendered at 32x32), and the water particles — zero mixels across the entire application.
+///
+/// Uses a locked 8-color master palette built from the octopus sprite's 5 native colors
+/// (<c>#2F2F2E</c>, <c>#76468E</c>, <c>#8E57AA</c>, <c>#CDE1FF</c>, <c>#F1F0FD</c>) plus 3
+/// cool-shifted indigo UI surface shades (<c>#171324</c>, <c>#241C38</c>, <c>#352852</c>).
 /// </summary>
 public static class PixelArtFrame
 {
-    /// <summary>One art pixel in screen pixels — chunky enough to match the octopus sprite at every window size.</summary>
-    public const double Px = 3.0;
+    /// <summary>1 art pixel = 2x2 screen pixels (exact 1:1 match with SpriteScale = 2.0).</summary>
+    public const double Px = 2.0;
 
-    /// <summary>Outer outline + inner bevel thickness in screen pixels (2 art pixels).</summary>
+    /// <summary>Outer dark outline + 1-pixel inner bevel (4 screen pixels).</summary>
     public const double BorderThickness = Px * 2;
 
-    /// <summary>Height of the stepped pixel speech-bubble tail below the main box (4 art pixels).</summary>
-    public const double TailHeight = Px * 4;
+    /// <summary>Stepped speech-bubble tail height below the box (5 art pixels = 10 screen pixels).</summary>
+    public const double TailHeight = Px * 5;
 
-    /// <summary>Top chrome height (outline + inner bevel = 2 art pixels).</summary>
+    /// <summary>Top chrome height (outline + top inner highlight = 4 screen pixels).</summary>
     public const double TopChromeHeight = Px * 2;
 
-    /// <summary>Bottom chrome height for a speech bubble (bottom outline + inner shadow + tail = 6 art pixels).</summary>
+    /// <summary>Bottom chrome height for speech bubbles (outline + bottom shadow + tail = 14 screen pixels).</summary>
     public const double BottomBubbleChromeHeight = Px * 2 + TailHeight;
 
-    /// <summary>Combined fixed vertical chrome (top + bottom + tail) for speech bubbles.</summary>
+    /// <summary>Total fixed vertical chrome for speech bubbles (18 screen pixels).</summary>
     public const double FixedBubbleChromeHeight = TopChromeHeight + BottomBubbleChromeHeight;
 
-    // Cohesive 16-bit octopus purple palette
-    public static readonly IBrush OutlineBrush = new SolidColorBrush(Color.FromRgb(0x14, 0x09, 0x20));
-    public static readonly IBrush BodyBrush = new SolidColorBrush(Color.FromRgb(0x2e, 0x19, 0x47));
-    public static readonly IBrush BodyLightBrush = new SolidColorBrush(Color.FromRgb(0x3e, 0x24, 0x5e));
-    public static readonly IBrush HighlightBrush = new SolidColorBrush(Color.FromRgb(0x7c, 0x56, 0xb0));
-    public static readonly IBrush ShadowBrush = new SolidColorBrush(Color.FromRgb(0x1d, 0x0e, 0x30));
-    public static readonly IBrush RivetBrush = new SolidColorBrush(Color.FromRgb(0xb8, 0x8e, 0xf2));
-    public static readonly IBrush DividerBrush = new SolidColorBrush(Color.FromRgb(0x52, 0x34, 0x78));
-    public static readonly IBrush WellBrush = new SolidColorBrush(Color.FromRgb(0x1b, 0x0d, 0x2d));
+    // Locked 8-color master palette (octopus native + 3 cool-shifted UI surfaces)
+    public static readonly IBrush OutlineBrush = new SolidColorBrush(Color.FromRgb(0x17, 0x13, 0x24));
+    public static readonly IBrush InkBrush = new SolidColorBrush(Color.FromRgb(0x2F, 0x2F, 0x2E));
+    public static readonly IBrush BodyBrush = new SolidColorBrush(Color.FromRgb(0x24, 0x1C, 0x38));
+    public static readonly IBrush ElevatedBrush = new SolidColorBrush(Color.FromRgb(0x35, 0x28, 0x52));
+    public static readonly IBrush ShadowPurpleBrush = new SolidColorBrush(Color.FromRgb(0x76, 0x46, 0x8E));
+    public static readonly IBrush PurpleBrush = new SolidColorBrush(Color.FromRgb(0x8E, 0x57, 0xAA));
+    public static readonly IBrush IceBlueBrush = new SolidColorBrush(Color.FromRgb(0xCD, 0xE1, 0xFF));
+    public static readonly IBrush LightTextBrush = new SolidColorBrush(Color.FromRgb(0xF1, 0xF0, 0xFD));
 
     /// <summary>
-    /// Draws a rectangular pixel-art panel with stepped corners (1 art-pixel chamfer), crisp dark
-    /// outline, top/left inner bevel highlight, bottom/right inner shadow, and tiny corner pixels.
-    /// Set <paramref name="dockedTop"/> to true for top-edge panels (like the functions drawer)
-    /// that sit flush against the top of the screen.
+    /// Draws a crisp pixel-art panel with 1-art-pixel stepped corners, top-left directional bevel
+    /// lighting (selout), and discrete ice-blue corner glints. When <paramref name="dockedTop"/>
+    /// is true (top-edge functions drawer), the top edge sits flush against the screen without a
+    /// duplicate highlight bar.
     /// </summary>
     public static void DrawPanel(DrawingContext context, Rect bounds, bool dockedTop = false)
     {
         var w = Snap(bounds.Width);
         var h = Snap(bounds.Height);
-        if (w < Px * 6 || h < Px * 6)
+        if (w < Px * 8 || h < Px * 8)
         {
             return;
         }
 
-        var x0 = Math.Round(bounds.X);
-        var y0 = Math.Round(bounds.Y);
+        var x0 = Math.Floor(bounds.X);
+        var y0 = Math.Floor(bounds.Y);
 
         using (context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased }))
         {
-            var topChamfer = dockedTop ? 0.0 : Px;
+            var topStart = dockedTop ? 0.0 : Px;
 
-            // 1. Main body fill (inset by 1 px outline, chamfered at corners)
-            context.FillRectangle(BodyBrush, new Rect(x0 + Px, y0 + Px, w - Px * 2, h - Px * 2));
-            if (dockedTop)
-            {
-                context.FillRectangle(BodyBrush, new Rect(x0 + Px, y0, w - Px * 2, Px));
-            }
+            // 1. Main body fill inside the 1-px outer outline
+            context.FillRectangle(BodyBrush, new Rect(x0 + Px, y0 + topStart, w - Px * 2, h - topStart - Px));
 
-            // 2. Inner bevel: top & left highlight, bottom & right shadow
-            context.FillRectangle(HighlightBrush, new Rect(x0 + Px + topChamfer, y0 + Px, w - (Px + topChamfer) * 2, Px));
-            context.FillRectangle(HighlightBrush, new Rect(x0 + Px, y0 + Px + topChamfer, Px, h - Px * 3 - topChamfer));
-
-            context.FillRectangle(ShadowBrush, new Rect(x0 + Px * 2, y0 + h - Px * 2, w - Px * 4, Px));
-            context.FillRectangle(ShadowBrush, new Rect(x0 + w - Px * 2, y0 + Px + topChamfer, Px, h - Px * 3 - topChamfer));
-
-            // 3. Outer crisp dark outline with 1-px stepped corners
+            // 2. Directional inner bevel (top-left light source)
             if (!dockedTop)
             {
-                context.FillRectangle(OutlineBrush, new Rect(x0 + Px, y0, w - Px * 2, Px));
-                // Top inner corner step pixels
-                context.FillRectangle(OutlineBrush, new Rect(x0 + Px, y0 + Px, Px, Px));
-                context.FillRectangle(OutlineBrush, new Rect(x0 + w - Px * 2, y0 + Px, Px, Px));
+                // Top lit inner edge
+                context.FillRectangle(PurpleBrush, new Rect(x0 + Px * 2, y0 + Px, w - Px * 4, Px));
+                // Left lit inner edge
+                context.FillRectangle(PurpleBrush, new Rect(x0 + Px, y0 + Px * 2, Px, h - Px * 4));
+                // Crisp 1x1 ice-blue specular glint at top-left inner corner
+                context.FillRectangle(IceBlueBrush, new Rect(x0 + Px * 2, y0 + Px * 2, Px, Px));
             }
             else
             {
-                // Flush top bar gets a subtle highlight strip along y=0
-                context.FillRectangle(HighlightBrush, new Rect(x0 + Px, y0, w - Px * 2, Px));
+                // Docked top: clean 1-px left lit bevel only, no thick bar along y=0
+                context.FillRectangle(PurpleBrush, new Rect(x0 + Px, y0, Px, h - Px * 2));
             }
 
-            // Bottom outline & bottom corner step pixels
+            // Bottom & right inner shadow bevel
+            context.FillRectangle(ShadowPurpleBrush, new Rect(x0 + Px * 2, y0 + h - Px * 2, w - Px * 4, Px));
+            context.FillRectangle(ShadowPurpleBrush, new Rect(x0 + w - Px * 2, y0 + (dockedTop ? 0 : Px * 2), Px, h - (dockedTop ? Px * 2 : Px * 4)));
+
+            // 3. Crisp outer dark outline (#171324) with 1-px stepped corners
+            if (!dockedTop)
+            {
+                context.FillRectangle(OutlineBrush, new Rect(x0 + Px, y0, w - Px * 2, Px));
+                context.FillRectangle(OutlineBrush, new Rect(x0 + Px, y0 + Px, Px, Px));
+                context.FillRectangle(OutlineBrush, new Rect(x0 + w - Px * 2, y0 + Px, Px, Px));
+            }
+
+            // Bottom outline & bottom stepped corners
             context.FillRectangle(OutlineBrush, new Rect(x0 + Px, y0 + h - Px, w - Px * 2, Px));
             context.FillRectangle(OutlineBrush, new Rect(x0 + Px, y0 + h - Px * 2, Px, Px));
             context.FillRectangle(OutlineBrush, new Rect(x0 + w - Px * 2, y0 + h - Px * 2, Px, Px));
 
-            // Left & right outlines
-            context.FillRectangle(OutlineBrush, new Rect(x0, y0 + topChamfer, Px, h - topChamfer - Px));
-            context.FillRectangle(OutlineBrush, new Rect(x0 + w - Px, y0 + topChamfer, Px, h - topChamfer - Px));
-
-            // 4. Tiny 1x1 pixel corner accents (gives that crisp 16-bit RPG dialog frame feel)
-            if (!dockedTop)
-            {
-                context.FillRectangle(RivetBrush, new Rect(x0 + Px * 2, y0 + Px * 2, Px, Px));
-                context.FillRectangle(RivetBrush, new Rect(x0 + w - Px * 3, y0 + Px * 2, Px, Px));
-            }
-
-            context.FillRectangle(RivetBrush, new Rect(x0 + Px * 2, y0 + h - Px * 3, Px, Px));
-            context.FillRectangle(RivetBrush, new Rect(x0 + w - Px * 3, y0 + h - Px * 3, Px, Px));
+            // Left & right vertical outlines
+            context.FillRectangle(OutlineBrush, new Rect(x0, y0 + topStart, Px, h - topStart - Px));
+            context.FillRectangle(OutlineBrush, new Rect(x0 + w - Px, y0 + topStart, Px, h - topStart - Px));
         }
     }
 
     /// <summary>
-    /// Draws a complete pixel-art speech bubble (box + stepped bottom tail pointing at the pet).
-    /// <paramref name="tailOffsetX"/> shifts the tail horizontally from the center when the window
-    /// is clamped against a monitor wall, clamped safely inside the flat bottom span.
+    /// Draws a 2px-grid pixel-art speech bubble with a stepped bottom tail pointing at the pet.
     /// </summary>
     public static void DrawSpeechBubble(DrawingContext context, Rect bounds, double tailOffsetX)
     {
         var w = Snap(bounds.Width);
         var totalH = Snap(bounds.Height);
         var boxH = totalH - TailHeight;
-        if (w < Px * 10 || boxH < Px * 6)
+        if (w < Px * 12 || boxH < Px * 8)
         {
             return;
         }
 
-        var x0 = Math.Round(bounds.X);
-        var y0 = Math.Round(bounds.Y);
+        var x0 = Math.Floor(bounds.X);
+        var y0 = Math.Floor(bounds.Y);
 
         DrawPanel(context, new Rect(x0, y0, w, boxH), dockedTop: false);
 
         using (context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased }))
         {
-            // Tail width at top is 5 art pixels (3 inner + 2 outline), narrowing step by step to a 1-px tip.
             var minCenter = x0 + Px * 6;
-            var maxCenter = x0 + w - Px * 7;
+            var maxCenter = x0 + w - Px * 8;
             var rawCenter = x0 + w / 2.0 + tailOffsetX;
             var tipX = Snap(Math.Clamp(rawCenter, minCenter, Math.Max(minCenter, maxCenter)));
             var baseY = y0 + boxH;
 
-            // Open a 3-px seam through the bottom shadow + bottom outline so the tail merges cleanly
-            context.FillRectangle(BodyBrush, new Rect(tipX - Px, baseY - Px * 2, Px * 3, Px * 2));
+            // Open a 4-art-pixel seam through the bottom shadow & outline so the tail flows seamlessly
+            context.FillRectangle(BodyBrush, new Rect(tipX - Px * 2, baseY - Px * 2, Px * 4, Px * 2));
 
-            // Row 0 of tail (3 px fill + 1 px outline each side)
-            context.FillRectangle(OutlineBrush, new Rect(tipX - Px * 2, baseY, Px, Px));
-            context.FillRectangle(BodyBrush, new Rect(tipX - Px, baseY, Px * 3, Px));
+            // Row 0: 4 fill + 1 outline each side
+            context.FillRectangle(OutlineBrush, new Rect(tipX - Px * 3, baseY, Px, Px));
+            context.FillRectangle(BodyBrush, new Rect(tipX - Px * 2, baseY, Px * 4, Px));
             context.FillRectangle(OutlineBrush, new Rect(tipX + Px * 2, baseY, Px, Px));
 
-            // Row 1 of tail (2 px fill + 1 px outline each side, slight right-lean RPG pointer)
+            // Row 1: 3 fill + 1 shadow + outline
             context.FillRectangle(OutlineBrush, new Rect(tipX - Px * 2, baseY + Px, Px, Px));
             context.FillRectangle(BodyBrush, new Rect(tipX - Px, baseY + Px, Px * 2, Px));
-            context.FillRectangle(ShadowBrush, new Rect(tipX + Px, baseY + Px, Px, Px));
+            context.FillRectangle(ShadowPurpleBrush, new Rect(tipX + Px, baseY + Px, Px, Px));
             context.FillRectangle(OutlineBrush, new Rect(tipX + Px * 2, baseY + Px, Px, Px));
 
-            // Row 2 of tail (1 px fill + 1 px outline each side)
-            context.FillRectangle(OutlineBrush, new Rect(tipX - Px, baseY + Px * 2, Px, Px));
-            context.FillRectangle(ShadowBrush, new Rect(tipX, baseY + Px * 2, Px, Px));
+            // Row 2: 2 fill + outline
+            context.FillRectangle(OutlineBrush, new Rect(tipX - Px * 2, baseY + Px * 2, Px, Px));
+            context.FillRectangle(BodyBrush, new Rect(tipX - Px, baseY + Px * 2, Px, Px));
+            context.FillRectangle(ShadowPurpleBrush, new Rect(tipX, baseY + Px * 2, Px, Px));
             context.FillRectangle(OutlineBrush, new Rect(tipX + Px, baseY + Px * 2, Px, Px));
 
-            // Row 3 of tail (1 px dark tip)
-            context.FillRectangle(OutlineBrush, new Rect(tipX, baseY + Px * 3, Px, Px));
+            // Row 3: 1 fill + outline
+            context.FillRectangle(OutlineBrush, new Rect(tipX - Px, baseY + Px * 3, Px, Px));
+            context.FillRectangle(ShadowPurpleBrush, new Rect(tipX, baseY + Px * 3, Px, Px));
+            context.FillRectangle(OutlineBrush, new Rect(tipX + Px, baseY + Px * 3, Px, Px));
+
+            // Row 4: crisp tip
+            context.FillRectangle(OutlineBrush, new Rect(tipX, baseY + Px * 4, Px, Px));
         }
     }
 
-    /// <summary>Draws a crisp pixel-art recessed frame around a square thumbnail (e.g. album cover).</summary>
+    /// <summary>Draws a 2px-grid recessed pixel frame around square album artwork.</summary>
     public static void DrawPixelWell(DrawingContext context, Rect rect)
     {
-        var x = Math.Round(rect.X);
-        var y = Math.Round(rect.Y);
-        var w = Math.Round(rect.Width);
-        var h = Math.Round(rect.Height);
+        var x = Math.Floor(rect.X);
+        var y = Math.Floor(rect.Y);
+        var w = Math.Floor(rect.Width);
+        var h = Math.Floor(rect.Height);
 
         using (context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased }))
         {
             context.FillRectangle(OutlineBrush, new Rect(x - Px, y - Px, w + Px * 2, h + Px * 2));
-            context.FillRectangle(ShadowBrush, new Rect(x - Px, y - Px, w + Px * 2, Px));
-            context.FillRectangle(HighlightBrush, new Rect(x - Px, y + h, w + Px * 2, Px));
-            context.FillRectangle(WellBrush, new Rect(x, y, w, h));
+            context.FillRectangle(PurpleBrush, new Rect(x - Px, y + h, w + Px * 2, Px));
+            context.FillRectangle(OutlineBrush, new Rect(x, y, w, h));
         }
     }
 
-    /// <summary>Draws a crisp 1-px-tall dotted pixel divider rule.</summary>
+    /// <summary>Draws a crisp 2px-tall pixel divider rule.</summary>
     public static void DrawPixelDivider(DrawingContext context, double x, double y, double width)
     {
-        var sy = Math.Round(y);
         using (context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased }))
         {
-            context.FillRectangle(DividerBrush, new Rect(Math.Round(x), sy, Math.Round(width), Px));
+            context.FillRectangle(ElevatedBrush, new Rect(Math.Floor(x), Math.Floor(y), Math.Floor(width), Px));
         }
     }
 
-    /// <summary>Draws a tiny 16-bit pixel-art eighth-note icon (5x5 art pixels) for the music bubble header.</summary>
+    /// <summary>Draws a crisp 2px-grid pixel-art eighth-note icon (5x5 art pixels = 10x10 screen pixels).</summary>
     public static void DrawPixelMusicNote(DrawingContext context, double x, double y, IBrush brush)
     {
-        const double p = 2.0;
-        var sx = Math.Round(x);
-        var sy = Math.Round(y);
+        var sx = Math.Floor(x);
+        var sy = Math.Floor(y);
 
         using (context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased }))
         {
-            // Top bar connecting two notes
-            context.FillRectangle(brush, new Rect(sx + p, sy, p * 4, p));
-            // Left stem & note head
-            context.FillRectangle(brush, new Rect(sx + p, sy + p, p, p * 3));
-            context.FillRectangle(brush, new Rect(sx, sy + p * 3, p * 2, p * 2));
-            // Right stem & note head
-            context.FillRectangle(brush, new Rect(sx + p * 4, sy + p, p, p * 2));
-            context.FillRectangle(brush, new Rect(sx + p * 3, sy + p * 2, p * 2, p * 2));
+            context.FillRectangle(brush, new Rect(sx + Px, sy, Px * 4, Px));
+            context.FillRectangle(brush, new Rect(sx + Px, sy + Px, Px, Px * 3));
+            context.FillRectangle(brush, new Rect(sx, sy + Px * 3, Px * 2, Px * 2));
+            context.FillRectangle(brush, new Rect(sx + Px * 4, sy + Px, Px, Px * 2));
+            context.FillRectangle(brush, new Rect(sx + Px * 3, sy + Px * 2, Px * 2, Px * 2));
         }
     }
 
@@ -217,7 +210,7 @@ public static class PixelArtFrame
 
 /// <summary>
 /// Lightweight control that paints <see cref="PixelArtFrame.DrawPanel"/> as the background of any
-/// XAML window (used by <see cref="AssistantInputWindow"/> and <see cref="AssistantHistoryWindow"/>).
+/// XAML window or flyout.
 /// </summary>
 public sealed class PixelPanelCanvas : Control
 {

@@ -17,11 +17,11 @@ namespace DesktopPet.UI;
 /// </summary>
 public partial class AssistantHistoryWindow : Window
 {
-    private static readonly IBrush QuestionBrush = new SolidColorBrush(Color.FromRgb(0xc5, 0x9b, 0xff));
-    private static readonly IBrush AnswerBrush = new SolidColorBrush(Color.FromRgb(0xf4, 0xee, 0xff));
-    private static readonly IBrush StampBrush = new SolidColorBrush(Color.FromRgb(0x98, 0x80, 0xb8));
-    private static readonly IBrush CardBrush = new SolidColorBrush(Color.FromRgb(0x21, 0x10, 0x36));
-    private static readonly IBrush CardBorderBrush = new SolidColorBrush(Color.FromRgb(0x14, 0x09, 0x20));
+    private static readonly IBrush QuestionBrush = new SolidColorBrush(Color.FromRgb(0xCD, 0xE1, 0xFF));
+    private static readonly IBrush AnswerBrush = new SolidColorBrush(Color.FromRgb(0xF1, 0xF0, 0xFD));
+    private static readonly IBrush StampBrush = new SolidColorBrush(Color.FromRgb(0x8E, 0x57, 0xAA));
+    private static readonly IBrush CardBrush = new SolidColorBrush(Color.FromRgb(0x17, 0x13, 0x24));
+    private static readonly IBrush CardBorderBrush = new SolidColorBrush(Color.FromRgb(0x35, 0x28, 0x52));
 
     private readonly ConversationStore _store;
     private readonly StackPanel _entries;

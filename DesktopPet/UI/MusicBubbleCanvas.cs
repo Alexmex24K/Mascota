@@ -30,10 +30,10 @@ public sealed class MusicBubbleCanvas : Control
     private const double ArtistFontSize = 12;
     private const double AlbumFontSize = 11;
 
-    private static readonly IBrush HeaderBrush = new SolidColorBrush(Color.FromRgb(0xb8, 0x8e, 0xf2));
-    private static readonly IBrush TitleBrush = new SolidColorBrush(Color.FromRgb(0xf4, 0xee, 0xff));
-    private static readonly IBrush ArtistBrush = new SolidColorBrush(Color.FromRgb(0xcb, 0xb4, 0xe8));
-    private static readonly IBrush AlbumBrush = new SolidColorBrush(Color.FromRgb(0x98, 0x80, 0xb8));
+    private static readonly IBrush HeaderBrush = PixelArtFrame.IceBlueBrush;
+    private static readonly IBrush TitleBrush = PixelArtFrame.LightTextBrush;
+    private static readonly IBrush ArtistBrush = PixelArtFrame.IceBlueBrush;
+    private static readonly IBrush AlbumBrush = PixelArtFrame.PurpleBrush;
 
     /// <summary>Stand-in pixel-art cover when a track has no artwork from the OS or online catalogues.</summary>
     private static readonly Bitmap? Placeholder = LoadSprite("album_placeholder.png");

@@ -11,39 +11,39 @@
         Topmost="True"
         WindowStartupLocation="Manual"
         SizeToContent="Manual"
-        Width="432"
-        Height="120">
+        Width="428"
+        Height="116">
     <Window.Styles>
         <Style Selector="Button.pixelSend">
             <Setter Property="FontFamily" Value="Consolas" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Background" Value="#8b5fd1" />
-            <Setter Property="Foreground" Value="#ffffff" />
-            <Setter Property="BorderBrush" Value="#140920" />
+            <Setter Property="Background" Value="#8E57AA" />
+            <Setter Property="Foreground" Value="#F1F0FD" />
+            <Setter Property="BorderBrush" Value="#171324" />
             <Setter Property="BorderThickness" Value="2" />
             <Setter Property="CornerRadius" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
         </Style>
         <Style Selector="Button.pixelSend:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#a379e6" />
-            <Setter Property="BorderBrush" Value="#c59bff" />
+            <Setter Property="Background" Value="#76468E" />
+            <Setter Property="BorderBrush" Value="#CDE1FF" />
         </Style>
         <Style Selector="Button.pixelSend:pressed /template/ ContentPresenter">
-            <Setter Property="Background" Value="#6c45ad" />
+            <Setter Property="Background" Value="#352852" />
         </Style>
     </Window.Styles>
 
     <Panel>
         <ui:PixelPanelCanvas />
-        <DockPanel Margin="14,12,14,12" LastChildFill="True">
+        <DockPanel Margin="12,10,12,10" LastChildFill="True">
 
             <TextBlock Name="StatusText"
                        DockPanel.Dock="Bottom"
-                       Margin="2,7,2,0"
+                       Margin="2,6,2,0"
                        FontFamily="Consolas"
                        FontSize="11"
-                       Foreground="#cbb4e8"
+                       Foreground="#CDE1FF"
                        Text="Enter para enviar · Esc para cerrar" />
 
             <Button Name="SendButton"
@@ -59,14 +59,14 @@
                      Watermark="Preguntale algo al pulpo..."
                      FontFamily="Consolas"
                      FontSize="13"
-                     Background="#1b0d2d"
-                     Foreground="#f4eeff"
-                     CaretBrush="#c59bff"
-                     SelectionBrush="#523478"
-                     BorderBrush="#140920"
+                     Background="#171324"
+                     Foreground="#F1F0FD"
+                     CaretBrush="#CDE1FF"
+                     SelectionBrush="#76468E"
+                     BorderBrush="#352852"
                      BorderThickness="2"
                      CornerRadius="0"
-                     Padding="10,7" />
+                     Padding="10,6" />
 
         </DockPanel>
     </Panel>

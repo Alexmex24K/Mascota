@@ -11,113 +11,113 @@
         Topmost="True"
         WindowStartupLocation="Manual"
         SizeToContent="Manual"
-        Width="180"
-        Height="60">
+        Width="164"
+        Height="52">
     <Window.Styles>
-        <!-- Strip Avalonia's default grey rounded Fluent flyout chrome so our pixel-art frame shines cleanly. -->
+        <!-- Strip Avalonia's grey rounded Fluent flyout presenter so only our 2px pixel-art panel renders. -->
         <Style Selector="FlyoutPresenter">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="CornerRadius" Value="0" />
             <Setter Property="MinWidth" Value="0" />
-            <Setter Property="MaxWidth" Value="260" />
+            <Setter Property="MaxWidth" Value="240" />
         </Style>
 
-        <!-- Pixel-art inventory slot buttons inside the top drawer -->
+        <!-- 40x40 slot with 2px border + 2px padding = 32x32 inner image = exact 2x integer scale for 16x16 icons. -->
         <Style Selector="Button.slot">
-            <Setter Property="Width" Value="42" />
-            <Setter Property="Height" Value="42" />
-            <Setter Property="Margin" Value="0,6,0,0" />
-            <Setter Property="Background" Value="#211036" />
-            <Setter Property="BorderBrush" Value="#140920" />
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Margin" Value="0,4,0,0" />
+            <Setter Property="Background" Value="#171324" />
+            <Setter Property="BorderBrush" Value="#352852" />
             <Setter Property="BorderThickness" Value="2" />
             <Setter Property="CornerRadius" Value="0" />
-            <Setter Property="Padding" Value="3" />
+            <Setter Property="Padding" Value="2" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="VerticalAlignment" Value="Top" />
         </Style>
         <Style Selector="Button.slot:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#4e2f78" />
-            <Setter Property="BorderBrush" Value="#b88ef2" />
+            <Setter Property="Background" Value="#352852" />
+            <Setter Property="BorderBrush" Value="#CDE1FF" />
         </Style>
         <Style Selector="Button.slot:pressed /template/ ContentPresenter">
-            <Setter Property="Background" Value="#3a205c" />
-            <Setter Property="BorderBrush" Value="#7c56b0" />
+            <Setter Property="Background" Value="#76468E" />
+            <Setter Property="BorderBrush" Value="#F1F0FD" />
         </Style>
 
-        <!-- Pixel-art RPG menu options inside the House flyout -->
+        <!-- RPG pixel-art menu rows inside the House flyout -->
         <Style Selector="Button.menu">
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="FontFamily" Value="Consolas" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Background" Value="#2e1947" />
-            <Setter Property="Foreground" Value="#f4eeff" />
+            <Setter Property="Background" Value="#241C38" />
+            <Setter Property="Foreground" Value="#F1F0FD" />
             <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="2,0,0,0" />
+            <Setter Property="BorderThickness" Value="4,0,0,0" />
             <Setter Property="CornerRadius" Value="0" />
-            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Padding" Value="8,6" />
             <Setter Property="Cursor" Value="Hand" />
         </Style>
         <Style Selector="Button.menu:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#4e2f78" />
-            <Setter Property="BorderBrush" Value="#c59bff" />
-            <Setter Property="TextBlock.Foreground" Value="#ffffff" />
+            <Setter Property="Background" Value="#352852" />
+            <Setter Property="BorderBrush" Value="#CDE1FF" />
+            <Setter Property="TextBlock.Foreground" Value="#CDE1FF" />
         </Style>
         <Style Selector="Button.menu:pressed /template/ ContentPresenter">
-            <Setter Property="Background" Value="#3a205c" />
+            <Setter Property="Background" Value="#76468E" />
         </Style>
 
         <Style Selector="Button.pixelCta">
             <Setter Property="FontFamily" Value="Consolas" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Background" Value="#8b5fd1" />
-            <Setter Property="Foreground" Value="#ffffff" />
-            <Setter Property="BorderBrush" Value="#140920" />
+            <Setter Property="Background" Value="#8E57AA" />
+            <Setter Property="Foreground" Value="#F1F0FD" />
+            <Setter Property="BorderBrush" Value="#171324" />
             <Setter Property="BorderThickness" Value="2" />
             <Setter Property="CornerRadius" Value="0" />
-            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="Padding" Value="8,4" />
             <Setter Property="Cursor" Value="Hand" />
         </Style>
         <Style Selector="Button.pixelCta:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#a379e6" />
-            <Setter Property="BorderBrush" Value="#c59bff" />
+            <Setter Property="Background" Value="#76468E" />
+            <Setter Property="BorderBrush" Value="#CDE1FF" />
         </Style>
     </Window.Styles>
 
     <Panel Name="DrawerHost">
-        <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Top">
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Top">
 
             <Button Name="HouseButton" Classes="slot" ToolTip.Tip="Mandar a la casa">
-                <Image Name="house_iconImage" RenderOptions.BitmapInterpolationMode="None" />
+                <Image Name="house_iconImage" Width="32" Height="32" RenderOptions.BitmapInterpolationMode="None" />
                 <Button.Flyout>
                     <Flyout Placement="Bottom" VerticalOffset="4" ShowMode="Transient">
-                        <Panel Width="192">
+                        <Panel Width="196">
                             <ui:PixelPanelCanvas />
-                            <StackPanel Margin="9" Spacing="2">
+                            <StackPanel Margin="8" Spacing="2">
                                 <TextBlock Text="CASA DEL PULPO"
                                            FontFamily="Consolas" FontSize="10" FontWeight="Bold"
-                                           Foreground="#b88ef2"
+                                           Foreground="#CDE1FF"
                                            Margin="8,2,8,4" />
-                                <Rectangle Height="2" Fill="#523478" Margin="4,0,4,4" />
+                                <Rectangle Height="2" Fill="#352852" Margin="4,0,4,4" />
 
                                 <StackPanel Name="SendAwayPanel" Spacing="2">
                                     <Button Name="Preset1Button" Classes="menu" Content="30 min" />
                                     <Button Name="Preset2Button" Classes="menu" Content="2 h" />
                                     <Button Name="CustomButton" Classes="menu" Content="Personalizado..." />
                                     <StackPanel Name="CustomInputPanel" Orientation="Horizontal" IsVisible="False"
-                                                Background="#1b0d2d" Spacing="6" Margin="4,4,4,4">
-                                        <NumericUpDown Name="CustomMinutesInput" Width="106" Minimum="1" Maximum="1440" Value="15"
+                                                Background="#171324" Spacing="6" Margin="4,4">
+                                        <NumericUpDown Name="CustomMinutesInput" Width="108" Minimum="1" Maximum="1440" Value="15"
                                                        FormatString="0" ShowButtonSpinner="True"
                                                        FontFamily="Consolas" FontSize="12"
-                                                       Background="#1b0d2d" Foreground="#f4eeff"
-                                                       BorderBrush="#523478" BorderThickness="2" CornerRadius="0" />
+                                                       Background="#171324" Foreground="#F1F0FD"
+                                                       BorderBrush="#76468E" BorderThickness="2" CornerRadius="0" />
                                         <Button Name="CustomConfirmButton" Classes="pixelCta" Content="OK" />
                                     </StackPanel>
-                                    <Rectangle Height="2" Fill="#523478" Margin="4,4" />
+                                    <Rectangle Height="2" Fill="#352852" Margin="4,4" />
                                     <Button Name="IndefiniteButton" Classes="menu" Content="Hasta que la saques" />
                                 </StackPanel>
 
@@ -129,11 +129,11 @@
             </Button>
 
             <Button Name="AskButton" Classes="slot" ToolTip.Tip="Preguntar algo">
-                <Image Name="chat_iconImage" RenderOptions.BitmapInterpolationMode="None" />
+                <Image Name="chat_iconImage" Width="32" Height="32" RenderOptions.BitmapInterpolationMode="None" />
             </Button>
 
             <Button Name="HistoryButton" Classes="slot" ToolTip.Tip="Ver respuestas anteriores">
-                <Image Name="history_iconImage" RenderOptions.BitmapInterpolationMode="None" />
+                <Image Name="history_iconImage" Width="32" Height="32" RenderOptions.BitmapInterpolationMode="None" />
             </Button>
 
         </StackPanel>

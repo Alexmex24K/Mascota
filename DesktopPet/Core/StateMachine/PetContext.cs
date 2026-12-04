@@ -28,4 +28,7 @@ public sealed class PetContext
 
     /// <summary>Seconds spent in the currently active state. Maintained by <see cref="PetStateMachine"/>.</summary>
     public double StateElapsedSeconds { get; internal set; }
+
+    /// <summary>True when music is playing and MusicVibe is enabled, switching Idle to the headphones animation.</summary>
+    public bool IsMusicVibing { get; set; }
 }

@@ -15,25 +15,26 @@ using Microsoft.Extensions.Logging;
 namespace DesktopPet.UI;
 
 /// <summary>
-/// The prompt box, unfolding downward from the functions drawer and folding back up when it is
-/// done. Same "never OS-hide, park it off-screen and animate the position" approach as every
-/// other window here, for the same reason: hiding a window on this backend has a history of
-/// leaving it permanently invisible.
-///
-/// It owns no conversation state — it collects a line of text, hands it to
-/// <see cref="AssistantService"/>, and reports the answer to whoever is listening.
+/// The prompt box, unfolding downward from the functions drawer and folding back up immediately on
+/// submit so focus moves right to the octopus's thinking/streaming bubble. Supports Fast Mode,
+/// Screen Vision, New Thread (context reset without erasing history), and instant local
+/// Pomodoro/Reminder commands.
 /// </summary>
 public partial class AssistantInputWindow : Window
 {
     private const double AnimDurationSeconds = 0.22;
 
     private readonly AssistantService _assistant;
+    private readonly ReminderPomodoroService _reminders;
+    private readonly AppPrefsStore _appPrefs;
     private readonly PetSettings _settings;
     private readonly ILogger<AssistantInputWindow> _logger;
 
     private TextBox _promptBox = null!;
     private TextBlock _statusText = null!;
     private Button _sendButton = null!;
+    private Button _newThreadButton = null!;
+    private ToggleButton _fastToggle = null!;
     private ToggleButton _screenToggle = null!;
 
     private DispatcherTimer? _animTimer;
@@ -49,15 +50,25 @@ public partial class AssistantInputWindow : Window
     /// <summary>Raised immediately when a prompt is dispatched so the pet can show its thinking bubble.</summary>
     public event Action? ThinkingStarted;
 
+    /// <summary>Raised on the UI thread as SSE streaming tokens arrive from the AI model.</summary>
+    public event Action<string, string>? StreamUpdated;
+
     /// <summary>Raised if an in-flight request is cancelled without a replacement prompt taking over.</summary>
     public event Action? ThinkingCancelled;
 
-    /// <summary>Raised with the assistant's reply, so the bubble can show it above the pet.</summary>
+    /// <summary>Raised with the assistant's reply (or instant local Pomodoro/reminder confirmation).</summary>
     public event Action<AssistantAnswer>? Answered;
 
-    public AssistantInputWindow(AssistantService assistant, IConfigurationService config, ILogger<AssistantInputWindow> logger)
+    public AssistantInputWindow(
+        AssistantService assistant,
+        ReminderPomodoroService reminders,
+        AppPrefsStore appPrefs,
+        IConfigurationService config,
+        ILogger<AssistantInputWindow> logger)
     {
         _assistant = assistant;
+        _reminders = reminders;
+        _appPrefs = appPrefs;
         _settings = config.Settings;
         _logger = logger;
 
@@ -66,15 +77,34 @@ public partial class AssistantInputWindow : Window
         _promptBox = this.FindControl<TextBox>("PromptBox")!;
         _statusText = this.FindControl<TextBlock>("StatusText")!;
         _sendButton = this.FindControl<Button>("SendButton")!;
+        _newThreadButton = this.FindControl<Button>("NewThreadButton")!;
+        _fastToggle = this.FindControl<ToggleButton>("FastToggle")!;
         _screenToggle = this.FindControl<ToggleButton>("ScreenToggle")!;
 
+        _fastToggle.IsChecked = _appPrefs.Current.FastModeDefault;
+
         _sendButton.Click += (_, _) => _ = SubmitAsync();
+        _newThreadButton.Click += (_, _) => StartNewThread();
         _promptBox.KeyDown += OnPromptKeyDown;
 
+        RefreshStatusHint();
         Opened += OnOpened;
     }
 
     private void InitializeComponent() => AvaloniaXamlLoader.Load(this);
+
+    public void RefreshStatusHint()
+    {
+        var hk = _appPrefs.Current.GlobalHotkey;
+        _statusText.Text = string.IsNullOrWhiteSpace(hk) ? "Enter · Esc" : $"{hk} · Esc";
+    }
+
+    private void StartNewThread()
+    {
+        _assistant.History.StartNewThread();
+        _statusText.Text = "Nuevo hilo listo ✓";
+        _promptBox.Focus();
+    }
 
     private void OnOpened(object? sender, EventArgs e)
     {
@@ -91,7 +121,6 @@ public partial class AssistantInputWindow : Window
         var bounds = primary.Bounds;
         var x = bounds.X + (bounds.Width - Width) / 2.0;
 
-        // Sits just under the drawer when open, and hides entirely above the screen when not.
         _openY = bounds.Y + FunctionsDrawerWindow.BarHeight;
         _closedY = bounds.Y - Height;
         Position = new PixelPoint((int)x, (int)_closedY);
@@ -101,16 +130,26 @@ public partial class AssistantInputWindow : Window
 
     public bool IsOpen => _isOpen;
 
-    public void Toggle() => AnimateTo(!_isOpen);
+    public void Toggle()
+    {
+        if (_isOpen)
+        {
+            Collapse();
+        }
+        else
+        {
+            Open();
+        }
+    }
 
     public void Collapse() => AnimateTo(false);
 
     public void Open()
     {
+        _fastToggle.IsChecked = _appPrefs.Current.FastModeDefault;
+        RefreshStatusHint();
         AnimateTo(true);
 
-        // Focus has to wait for the slide to actually begin, or the box takes the caret before
-        // the window is on screen and the first keystrokes land nowhere the user can see.
         Dispatcher.UIThread.Post(
             () =>
             {
@@ -145,20 +184,28 @@ public partial class AssistantInputWindow : Window
             return;
         }
 
-        // A second question while the first is still out cancels it: the user has plainly moved
-        // on, and two answers racing to the same bubble would show whichever finished last.
+        // Instant local Pomodoro & reminder commands execute in 0 ms without spending an API call.
+        var localReply = _reminders.TryHandlePrompt(prompt);
+        if (localReply is not null)
+        {
+            _promptBox.Text = string.Empty;
+            _screenToggle.IsChecked = false;
+            Collapse();
+            Answered?.Invoke(new AssistantAnswer(true, localReply, "pomodoro", prompt, LinkWasVerified: true));
+            return;
+        }
+
         _inFlight?.Cancel();
         var cts = new CancellationTokenSource();
         _inFlight = cts;
 
         var forceScreen = _screenToggle.IsChecked == true;
+        var fastMode = _fastToggle.IsChecked == true;
         var willSeeScreen = forceScreen || ScreenVisionIntent.NeedsScreen(prompt);
 
-        // Clear and fold the prompt bar immediately so the desktop is unobstructed and the user's
-        // attention moves straight to the octopus showing its thinking bubble.
         _promptBox.Text = string.Empty;
         _screenToggle.IsChecked = false;
-        _statusText.Text = "Enter para enviar · Esc para cerrar";
+        RefreshStatusHint();
         Collapse();
         ThinkingStarted?.Invoke();
 
@@ -167,12 +214,22 @@ public partial class AssistantInputWindow : Window
         {
             if (willSeeScreen)
             {
-                // Let the 0.22s slide-up collapse finish before capturing the screen so the prompt
-                // bar itself does not appear in the screenshot sent to the model.
-                await Task.Delay(240, cts.Token);
+                // Let the 0.22s slide-up collapse finish before capturing the active monitor.
+                await Task.Delay(230, cts.Token);
             }
 
-            answer = await _assistant.AskAsync(prompt, cts.Token, includeScreen: forceScreen);
+            answer = await _assistant.AskStreamAsync(
+                prompt,
+                (partial, providerName) => Dispatcher.UIThread.Post(() =>
+                {
+                    if (!cts.IsCancellationRequested && ReferenceEquals(_inFlight, cts))
+                    {
+                        StreamUpdated?.Invoke(partial, providerName);
+                    }
+                }),
+                cts.Token,
+                includeScreen: forceScreen,
+                fastMode: fastMode);
         }
         catch (OperationCanceledException)
         {

@@ -20,7 +20,9 @@ public sealed record AssistantAnswer(
     string? ProviderName,
     string Question = "",
     AnswerLink? VerifiedLink = null,
-    bool LinkWasVerified = false);
+    bool LinkWasVerified = false,
+    AnswerLink? PendingLink = null,
+    double ElapsedSeconds = 0);
 
 /// <summary>
 /// Asks the configured providers in order until one answers, remembers both halves of the
@@ -106,6 +108,110 @@ public sealed class AssistantService
 
     /// <summary>True when at least one provider has a key, so the UI can say why nothing will happen.</summary>
     public bool IsUsable => _providers.Any(p => p.IsConfigured);
+
+    /// <summary>Warms up the primary configured provider's TLS/HTTP2 connection in the background.</summary>
+    public async Task WarmUpAsync(CancellationToken token)
+    {
+        var active = _providers.FirstOrDefault(p => p.IsConfigured);
+        if (active is OpenAiCompatibleProvider openAi)
+        {
+            await openAi.WarmUpConnectionAsync(token);
+        }
+    }
+
+    /// <summary>
+    /// Validates a candidate link asynchronously after the answer bubble is already on screen so
+    /// slow websites never delay showing the assistant's text.
+    /// </summary>
+    public async Task<AnswerLink> ValidateLinkAsync(AnswerLink candidate, string prompt, CancellationToken token)
+    {
+        var reachable = await _linkValidator.IsReachableAsync(candidate.Url, token);
+        return reachable
+            ? candidate
+            : AnswerLinks.SearchFor(prompt, _settings.SearchUrlTemplate);
+    }
+
+    public async Task<AssistantAnswer> AskStreamAsync(
+        string prompt,
+        Action<string, string>? onPartialAnswer,
+        CancellationToken token,
+        bool includeScreen = false,
+        bool fastMode = false)
+    {
+        var started = DateTime.UtcNow;
+        prompt = prompt.Trim();
+        if (prompt.Length == 0)
+        {
+            return new AssistantAnswer(false, "No escribiste nada.", null);
+        }
+
+        if (!IsUsable)
+        {
+            return new AssistantAnswer(false, "Todavia no me has conectado. Pulsa el engranaje del cajon para hacerlo.", null);
+        }
+
+        string? imageDataUrl = null;
+        if ((includeScreen || ScreenVisionIntent.NeedsScreen(prompt)) && _screenCapture is not null)
+        {
+            imageDataUrl = await Task.Run(() => _screenCapture.CaptureScreenDataUrl(), token);
+            if (imageDataUrl is not null)
+            {
+                _logger.LogInformation("Attached screen capture to assistant prompt");
+            }
+        }
+
+        var context = _store.RecentContext(_settings.ContextTurns, _settings.ContextCharBudget);
+        _logger.LogDebug("Streaming ask with {Count} remembered messages (screen={HasScreen}, fast={Fast})", context.Count, imageDataUrl is not null, fastMode);
+
+        var failures = new List<string>();
+
+        foreach (var provider in _providers)
+        {
+            token.ThrowIfCancellationRequested();
+
+            var result = await provider.AskStreamAsync(
+                context,
+                prompt,
+                imageDataUrl,
+                partial => onPartialAnswer?.Invoke(partial, provider.Name),
+                token,
+                fastMode);
+
+            switch (result.Outcome)
+            {
+                case AskOutcome.Answered when result.Answer is not null:
+                {
+                    var elapsed = (DateTime.UtcNow - started).TotalSeconds;
+                    _logger.LogInformation("{Provider} streamed answer ({Chars} chars in {Sec:F2}s)", provider.Name, result.Answer.Length, elapsed);
+                    _store.Append(ChatTurn.FromUser(prompt));
+                    _store.Append(ChatTurn.FromAssistant(result.Answer));
+
+                    var (body, candidateLink) = AnswerLinks.Extract(result.Answer);
+                    var displayText = body.Length > 0 ? body : result.Answer.Trim();
+                    return new AssistantAnswer(
+                        Ok: true,
+                        Text: displayText,
+                        ProviderName: provider.Name,
+                        Question: prompt,
+                        VerifiedLink: null,
+                        LinkWasVerified: candidateLink is null,
+                        PendingLink: candidateLink,
+                        ElapsedSeconds: elapsed);
+                }
+
+                case AskOutcome.NotConfigured:
+                    break;
+
+                default:
+                    failures.Add($"{provider.Name}: {result.Detail}");
+                    _logger.LogWarning("{Provider} did not answer — {Detail}", provider.Name, result.Detail);
+                    break;
+            }
+        }
+
+        _logger.LogWarning("No provider answered. {Failures}", string.Join(" | ", failures));
+        return new AssistantAnswer(false, "No pude responder ahora mismo. Inténtalo en un momento.", null);
+    }
 
     public async Task<AssistantAnswer> AskAsync(string prompt, CancellationToken token, bool includeScreen = false)
     {

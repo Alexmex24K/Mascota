@@ -55,7 +55,45 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
         var apiKey = _keys.For(_settings.Name);
         return apiKey is null
             ? AskResult.NotConfigured
-            : await SendAsync(apiKey, context, prompt, imageDataUrl, token);
+            : await SendAsync(apiKey, context, prompt, imageDataUrl, stream: false, fastMode: false, onPartialAnswer: null, token);
+    }
+
+    public async Task<AskResult> AskStreamAsync(
+        IReadOnlyList<ChatTurn> context,
+        string prompt,
+        string? imageDataUrl,
+        Action<string> onPartialAnswer,
+        CancellationToken token,
+        bool fastMode = false)
+    {
+        var apiKey = _keys.For(_settings.Name);
+        return apiKey is null
+            ? AskResult.NotConfigured
+            : await SendAsync(apiKey, context, prompt, imageDataUrl, stream: true, fastMode: fastMode, onPartialAnswer: onPartialAnswer, token);
+    }
+
+    /// <summary>
+    /// Performs a lightweight silent HEAD request at app startup to warm up DNS + TLS/HTTP2
+    /// connection pooling before the user asks their first question.
+    /// </summary>
+    public async Task WarmUpConnectionAsync(CancellationToken token)
+    {
+        if (!IsConfigured || string.IsNullOrWhiteSpace(_settings.BaseUrl))
+        {
+            return;
+        }
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+        cts.CancelAfter(TimeSpan.FromSeconds(3));
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Head, _settings.BaseUrl.TrimEnd('/'));
+            using var _ = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+        }
+        catch
+        {
+            // Pure optimization; swallow any error silently.
+        }
     }
 
     /// <summary>
@@ -70,7 +108,7 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
     /// </summary>
     public Task<AskResult> TryKeyAsync(string candidateKey, CancellationToken token)
     {
-        return SendAsync(candidateKey.Trim(), Array.Empty<ChatTurn>(), "Responde solo OK.", null, token);
+        return SendAsync(candidateKey.Trim(), Array.Empty<ChatTurn>(), "Responde solo OK.", null, stream: false, fastMode: true, onPartialAnswer: null, token);
     }
 
     /// <summary>
@@ -262,14 +300,22 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
             && !lower.Contains("music");
     }
 
-    private async Task<AskResult> SendAsync(string apiKey, IReadOnlyList<ChatTurn> context, string prompt, string? imageDataUrl, CancellationToken token)
+    private async Task<AskResult> SendAsync(
+        string apiKey,
+        IReadOnlyList<ChatTurn> context,
+        string prompt,
+        string? imageDataUrl,
+        bool stream,
+        bool fastMode,
+        Action<string>? onPartialAnswer,
+        CancellationToken token)
     {
         HttpResponseMessage response;
         string payload;
 
         try
         {
-            payload = BuildPayload(context, prompt, imageDataUrl);
+            payload = BuildPayload(context, prompt, imageDataUrl, stream, fastMode);
         }
         catch (Exception ex)
         {
@@ -288,7 +334,15 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
             };
 
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-            response = await _http.SendAsync(request, timeout.Token);
+            if (stream)
+            {
+                request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+            }
+
+            var completion = stream
+                ? HttpCompletionOption.ResponseHeadersRead
+                : HttpCompletionOption.ResponseContentRead;
+            response = await _http.SendAsync(request, completion, timeout.Token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -307,13 +361,41 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
 
         using (response)
         {
+            if (!response.IsSuccessStatusCode)
+            {
+                string errorBody;
+                try
+                {
+                    errorBody = await response.Content.ReadAsStringAsync(timeout.Token);
+                }
+                catch
+                {
+                    errorBody = string.Empty;
+                }
+
+                var detail = $"HTTP {(int)response.StatusCode} {Summarise(errorBody)}";
+                _logger.LogWarning("{Provider}: refused — {Detail}", Name, detail);
+
+                if (response.StatusCode >= HttpStatusCode.InternalServerError)
+                {
+                    return AskResult.Unreachable(detail);
+                }
+
+                var isAuthProblem = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
+                return isAuthProblem
+                    ? AskResult.Rejected(detail)
+                    : AskResult.BadRequest(detail);
+            }
+
+            var contentType = response.Content.Headers.ContentType?.MediaType ?? string.Empty;
+            if (stream && contentType.Contains("text/event-stream", StringComparison.OrdinalIgnoreCase))
+            {
+                return await ReadSseStreamAsync(response, onPartialAnswer, token, timeout.Token);
+            }
+
             string body;
             try
             {
-                // The linked token, not CancellationToken.None: a server that sends its headers
-                // and then holds the body open forever used to hang here past every timeout, and
-                // the pet sat on "Pensando..." for the rest of the session with nothing in the
-                // log. The headers arriving are not a promise that the body ever will.
                 body = await response.Content.ReadAsStringAsync(timeout.Token);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -326,30 +408,6 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
                 return AskResult.Unreachable("timeout");
             }
 
-            if (!response.IsSuccessStatusCode)
-            {
-                // 5xx means the service itself stumbled and the next provider is worth a try for
-                // the same reason a timeout is; 4xx is a considered "no" — bad key, spent quota,
-                // retired model — and re-sending it anywhere else changes nothing about this one.
-                var detail = $"HTTP {(int)response.StatusCode} {Summarise(body)}";
-                _logger.LogWarning("{Provider}: refused — {Detail}", Name, detail);
-
-                if (response.StatusCode >= HttpStatusCode.InternalServerError)
-                {
-                    return AskResult.Unreachable(detail);
-                }
-
-                // Only 401/403 actually say anything about the key. Everything else in the 4xx
-                // range is about the request — a retired model answers 404, and reporting that as
-                // "your key was rejected" sends the user off to generate a replacement for a key
-                // that was working perfectly, which is exactly what happened with
-                // llama-3.3-70b-versatile once Groq withdrew it.
-                var isAuthProblem = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
-                return isAuthProblem
-                    ? AskResult.Rejected(detail)
-                    : AskResult.BadRequest(detail);
-            }
-
             string? answer;
             try
             {
@@ -357,10 +415,6 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
             }
             catch (Exception ex)
             {
-                // A 200 is not a promise of JSON. A captive portal, a proxy error page or a
-                // misconfigured base URL all answer 200 with HTML, and JsonDocument.Parse threw
-                // straight through AssistantService and left the bubble stuck. Treat it as this
-                // provider saying something unusable, which is what it is.
                 _logger.LogDebug(ex, "{Provider}: could not parse the response body", Name);
                 return AskResult.Rejected("respuesta no válida");
             }
@@ -371,15 +425,169 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
                 return AskResult.Rejected("empty answer");
             }
 
-            return AskResult.Answered(CleanUp(answer));
+            var cleaned = CleanUp(answer);
+            onPartialAnswer?.Invoke(cleaned);
+            return AskResult.Answered(cleaned);
         }
     }
 
-    private string BuildPayload(IReadOnlyList<ChatTurn> context, string prompt, string? imageDataUrl = null)
+    private async Task<AskResult> ReadSseStreamAsync(
+        HttpResponseMessage response,
+        Action<string>? onPartialAnswer,
+        CancellationToken callerToken,
+        CancellationToken timeoutToken)
+    {
+        var raw = new StringBuilder();
+        var lastVisibleLength = 0;
+
+        try
+        {
+            await using var stream = await response.Content.ReadAsStreamAsync(timeoutToken);
+            using var reader = new System.IO.StreamReader(stream, Encoding.UTF8);
+
+            while (true)
+            {
+                var line = await reader.ReadLineAsync(timeoutToken);
+                if (line is null)
+                {
+                    break;
+                }
+
+                var delta = ExtractStreamDelta(line);
+                if (delta is null)
+                {
+                    if (line.Trim().Equals("data: [DONE]", StringComparison.OrdinalIgnoreCase))
+                    {
+                        break;
+                    }
+
+                    continue;
+                }
+
+                raw.Append(delta);
+                if (onPartialAnswer is not null)
+                {
+                    var visible = StripLiveThinkBlock(raw.ToString());
+                    if (visible.Length > lastVisibleLength)
+                    {
+                        lastVisibleLength = visible.Length;
+                        onPartialAnswer(visible);
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException) when (callerToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            // If we already streamed meaningful text before hitting the timeout, keep it.
+            var partial = CleanUp(raw.ToString());
+            if (!string.IsNullOrWhiteSpace(partial))
+            {
+                return AskResult.Answered(partial);
+            }
+
+            _logger.LogWarning("{Provider}: stream timed out after {Seconds}s", Name, _timeout.TotalSeconds);
+            return AskResult.Unreachable($"timeout ({_timeout.TotalSeconds:0}s)");
+        }
+        catch (Exception ex)
+        {
+            var partial = CleanUp(raw.ToString());
+            if (!string.IsNullOrWhiteSpace(partial))
+            {
+                return AskResult.Answered(partial);
+            }
+
+            _logger.LogDebug(ex, "{Provider}: stream interrupted", Name);
+            return AskResult.Unreachable("stream interrupted");
+        }
+
+        var finalAnswer = CleanUp(raw.ToString());
+        if (string.IsNullOrWhiteSpace(finalAnswer))
+        {
+            _logger.LogDebug("{Provider}: stream completed with empty answer", Name);
+            return AskResult.Rejected("empty answer");
+        }
+
+        return AskResult.Answered(finalAnswer);
+    }
+
+    /// <summary>Extracts the incremental text token from a single OpenAI-compatible SSE line, or null if not a content chunk.</summary>
+    public static string? ExtractStreamDelta(string line)
+    {
+        var trimmed = line.Trim();
+        if (!trimmed.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var jsonPayload = trimmed["data:".Length..].Trim();
+        if (jsonPayload.Length == 0 || jsonPayload.Equals("[DONE]", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(jsonPayload);
+            if (!doc.RootElement.TryGetProperty("choices", out var choices) ||
+                choices.ValueKind != JsonValueKind.Array ||
+                choices.GetArrayLength() == 0)
+            {
+                return null;
+            }
+
+            var first = choices[0];
+            if (first.TryGetProperty("delta", out var delta) &&
+                delta.TryGetProperty("content", out var content) &&
+                content.ValueKind == JsonValueKind.String)
+            {
+                var text = content.GetString();
+                return string.IsNullOrEmpty(text) ? null : text;
+            }
+
+            // Fallback if a proxy sends full message inside SSE
+            if (first.TryGetProperty("message", out var msg) &&
+                msg.TryGetProperty("content", out var msgContent) &&
+                msgContent.ValueKind == JsonValueKind.String)
+            {
+                var text = msgContent.GetString();
+                return string.IsNullOrEmpty(text) ? null : text;
+            }
+        }
+        catch
+        {
+            return null;
+        }
+
+        return null;
+    }
+
+    /// <summary>Hides an incomplete leading &lt;think&gt;...&lt;/think&gt; block while streaming so internal reasoning never flashes in the bubble.</summary>
+    public static string StripLiveThinkBlock(string raw)
+    {
+        var trimmedStart = raw.TrimStart();
+        if (!trimmedStart.StartsWith("<think>", StringComparison.OrdinalIgnoreCase))
+        {
+            return trimmedStart;
+        }
+
+        var end = trimmedStart.IndexOf("</think>", StringComparison.OrdinalIgnoreCase);
+        return end < 0
+            ? string.Empty
+            : trimmedStart[(end + "</think>".Length)..].TrimStart();
+    }
+
+    private string BuildPayload(IReadOnlyList<ChatTurn> context, string prompt, string? imageDataUrl = null, bool stream = false, bool fastMode = false)
     {
         var buffer = new System.IO.MemoryStream();
+        var effectiveEffort = fastMode && !string.IsNullOrWhiteSpace(_settings.ReasoningEffort)
+            ? "minimal"
+            : _settings.ReasoningEffort;
         var effectiveMaxTokens = _settings.MaxTokens;
-        if (!string.IsNullOrWhiteSpace(_settings.ReasoningEffort) && effectiveMaxTokens < 2048)
+        if (!string.IsNullOrWhiteSpace(effectiveEffort) && effectiveMaxTokens < 2048)
         {
             effectiveMaxTokens = 2048;
         }
@@ -391,9 +599,14 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
             json.WriteNumber("max_tokens", effectiveMaxTokens);
             json.WriteNumber("temperature", _settings.Temperature);
 
-            if (!string.IsNullOrWhiteSpace(_settings.ReasoningEffort))
+            if (stream)
             {
-                json.WriteString("reasoning_effort", _settings.ReasoningEffort);
+                json.WriteBoolean("stream", true);
+            }
+
+            if (!string.IsNullOrWhiteSpace(effectiveEffort))
+            {
+                json.WriteString("reasoning_effort", effectiveEffort);
             }
 
             json.WriteStartArray("messages");

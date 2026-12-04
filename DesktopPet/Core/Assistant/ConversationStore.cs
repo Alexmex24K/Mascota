@@ -29,6 +29,7 @@ public sealed class ConversationStore
     private readonly ILogger<ConversationStore> _logger;
     private readonly List<ChatTurn> _turns = new();
     private readonly object _gate = new();
+    private int _contextStartIndex;
 
     public ConversationStore(int historyLimit, ILogger<ConversationStore> logger)
     {
@@ -36,6 +37,19 @@ public sealed class ConversationStore
         _logger = logger;
         _path = Path.Combine(AppContext.BaseDirectory, FileName);
         Load();
+    }
+
+    /// <summary>
+    /// Starts a fresh AI context window from this point forward without erasing saved history.
+    /// The next prompt sends 0 previous turns while older exchanges remain visible in History.
+    /// </summary>
+    public void StartNewThread()
+    {
+        lock (_gate)
+        {
+            _contextStartIndex = _turns.Count;
+            _logger.LogInformation("Started new assistant thread (saved history preserved: {Count} turns)", _turns.Count);
+        }
     }
 
     /// <summary>Everything on record, oldest first.</summary>
@@ -66,7 +80,7 @@ public sealed class ConversationStore
             var picked = new List<ChatTurn>();
             var used = 0;
 
-            for (var i = _turns.Count - 1; i >= 0 && picked.Count < maxTurns; i--)
+            for (var i = _turns.Count - 1; i >= _contextStartIndex && picked.Count < maxTurns; i--)
             {
                 var turn = _turns[i];
                 if (used + turn.Content.Length > charBudget && picked.Count > 0)
@@ -97,7 +111,9 @@ public sealed class ConversationStore
 
             if (_turns.Count > _historyLimit)
             {
-                _turns.RemoveRange(0, _turns.Count - _historyLimit);
+                var removed = _turns.Count - _historyLimit;
+                _turns.RemoveRange(0, removed);
+                _contextStartIndex = Math.Max(0, _contextStartIndex - removed);
             }
 
             Save();
@@ -109,6 +125,7 @@ public sealed class ConversationStore
         lock (_gate)
         {
             _turns.Clear();
+            _contextStartIndex = 0;
             Save();
             _logger.LogInformation("Conversation history cleared");
         }

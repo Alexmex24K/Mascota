@@ -51,8 +51,8 @@
   "assistant": {
     "enabled": true,
     "timeoutSeconds": 45,
-    "contextTurns": 8,
-    "contextCharBudget": 6000,
+    "contextTurns": 4,
+    "contextCharBudget": 2800,
     "historyLimit": 200,
     "readingWordsPerMinute": 238.0,
     "readingNoticeSeconds": 1.5,

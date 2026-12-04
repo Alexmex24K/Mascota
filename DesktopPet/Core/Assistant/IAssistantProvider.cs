@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -51,7 +52,20 @@ public interface IAssistantProvider
 
     Task<AskResult> AskAsync(IReadOnlyList<ChatTurn> context, string prompt, CancellationToken token);
 
-    /// <summary>Multimodal overload accepting an optional base64 PNG data URL of the user's screen.</summary>
+    /// <summary>Multimodal overload accepting an optional base64 image data URL of the user's screen.</summary>
     Task<AskResult> AskAsync(IReadOnlyList<ChatTurn> context, string prompt, string? imageDataUrl, CancellationToken token)
         => AskAsync(context, prompt, token);
+
+    /// <summary>
+    /// Streaming overload that invokes <paramref name="onPartialAnswer"/> as visible reply text
+    /// arrives from the model. Providers without SSE support fall back cleanly to <see cref="AskAsync"/>.
+    /// </summary>
+    Task<AskResult> AskStreamAsync(
+        IReadOnlyList<ChatTurn> context,
+        string prompt,
+        string? imageDataUrl,
+        Action<string> onPartialAnswer,
+        CancellationToken token,
+        bool fastMode = false)
+        => AskAsync(context, prompt, imageDataUrl, token);
 }

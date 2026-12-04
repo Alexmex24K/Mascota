@@ -22,6 +22,12 @@ public interface IMediaInfoService
     /// </summary>
     event Action<MediaTrackInfo>? ArtArrived;
 
+    /// <summary>Raised when system media playback transitions between playing and paused/stopped.</summary>
+    event Action<bool>? PlaybackStateChanged;
+
+    /// <summary>True while the active system media session is actively playing audio.</summary>
+    bool IsPlaying { get; }
+
     /// <summary>Connects to the system media session manager. Safe to call once at startup; failures are logged, not thrown.</summary>
     Task StartAsync();
 }

@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="clr-namespace:DesktopPet.UI"
         x:Class="DesktopPet.UI.AssistantSetupWindow"
-        Title="Configurar token de IA"
+        Title="Configuracion del Pulpo y la IA"
         SystemDecorations="None"
         TransparencyLevelHint="Transparent"
         Background="Transparent"
@@ -10,59 +10,112 @@
         ShowInTaskbar="False"
         Topmost="True"
         WindowStartupLocation="CenterScreen"
-        Width="580"
-        Height="632">
+        Width="590"
+        Height="568">
     <Window.Styles>
         <Style Selector="TextBlock.h">
             <Setter Property="FontFamily" Value="Consolas" />
             <Setter Property="FontSize" Value="14" />
             <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Foreground" Value="#CDE1FF" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeAccent}" />
         </Style>
         <Style Selector="TextBlock.p">
             <Setter Property="FontFamily" Value="Consolas" />
             <Setter Property="FontSize" Value="11" />
-            <Setter Property="Foreground" Value="#8E57AA" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeMain}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style Selector="TextBlock.step">
             <Setter Property="FontFamily" Value="Consolas" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Foreground" Value="#F1F0FD" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeLight}" />
             <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="CheckBox.pixelCheck">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeLight}" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.tabBtn">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Background" Value="{DynamicResource ThemeElevated}" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeLight}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeOutline}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="12,7" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.tabBtn:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource ThemeShadow}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccent}" />
+        </Style>
+        <Style Selector="Button.tabActive">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Background" Value="{DynamicResource ThemeMain}" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeLight}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccent}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="12,7" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
         </Style>
         <Style Selector="Button.pixelBtn">
             <Setter Property="FontFamily" Value="Consolas" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Background" Value="#352852" />
-            <Setter Property="Foreground" Value="#F1F0FD" />
-            <Setter Property="BorderBrush" Value="#171324" />
+            <Setter Property="Background" Value="{DynamicResource ThemeElevated}" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeLight}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeOutline}" />
             <Setter Property="BorderThickness" Value="2" />
             <Setter Property="CornerRadius" Value="0" />
             <Setter Property="Padding" Value="10,6" />
             <Setter Property="Cursor" Value="Hand" />
         </Style>
         <Style Selector="Button.pixelBtn:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#76468E" />
-            <Setter Property="BorderBrush" Value="#CDE1FF" />
+            <Setter Property="Background" Value="{DynamicResource ThemeShadow}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccent}" />
         </Style>
         <Style Selector="Button.pixelPrimary">
             <Setter Property="FontFamily" Value="Consolas" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Background" Value="#8E57AA" />
-            <Setter Property="Foreground" Value="#F1F0FD" />
-            <Setter Property="BorderBrush" Value="#171324" />
+            <Setter Property="Background" Value="{DynamicResource ThemeMain}" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeLight}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeOutline}" />
             <Setter Property="BorderThickness" Value="2" />
             <Setter Property="CornerRadius" Value="0" />
             <Setter Property="Padding" Value="16,6" />
             <Setter Property="Cursor" Value="Hand" />
         </Style>
         <Style Selector="Button.pixelPrimary:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#76468E" />
-            <Setter Property="BorderBrush" Value="#CDE1FF" />
+            <Setter Property="Background" Value="{DynamicResource ThemeShadow}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccent}" />
+        </Style>
+        <Style Selector="Button.skinCard">
+            <Setter Property="Background" Value="{DynamicResource ThemeOutline}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeElevated}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.skinCard:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource ThemeElevated}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccent}" />
         </Style>
     </Window.Styles>
 
@@ -70,7 +123,8 @@
         <ui:PixelPanelCanvas />
         <DockPanel Margin="6" LastChildFill="True">
 
-            <Border Name="DragHandle" DockPanel.Dock="Top" Background="#352852" Padding="14,10" Cursor="SizeAll">
+            <!-- Title bar -->
+            <Border Name="DragHandle" DockPanel.Dock="Top" Background="{DynamicResource ThemeElevated}" Padding="14,10" Cursor="SizeAll">
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Grid.Column="0" Spacing="3">
                         <TextBlock Classes="h" Text="CONFIGURACION DEL PULPO Y LA IA" />
@@ -78,105 +132,238 @@
                     </StackPanel>
                     <TextBlock Grid.Column="1" Name="ProviderBadge"
                                FontFamily="Consolas" FontSize="11" FontWeight="Bold"
-                               Foreground="#CDE1FF" VerticalAlignment="Center" Margin="8,0,0,0" />
+                               Foreground="{DynamicResource ThemeAccent}" VerticalAlignment="Center" Margin="8,0,0,0" />
                 </Grid>
             </Border>
 
-            <Rectangle DockPanel.Dock="Top" Height="2" Fill="#171324" />
+            <Rectangle DockPanel.Dock="Top" Height="2" Fill="{DynamicResource ThemeOutline}" />
 
-            <Border DockPanel.Dock="Bottom" Background="#352852" Padding="14,10">
+            <!-- 3-Tab navigation bar -->
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,*,*" Margin="14,10,14,0">
+                <Button Grid.Column="0" Name="TabAiButton" Classes="tabActive" Content="IA y Velocidad" Margin="0,0,4,0" />
+                <Button Grid.Column="1" Name="TabPetButton" Classes="tabBtn" Content="Pulpo y Skins" Margin="4,0,4,0" />
+                <Button Grid.Column="2" Name="TabSystemButton" Classes="tabBtn" Content="Atajos y Sistema" Margin="4,0,0,0" />
+            </Grid>
+
+            <!-- Bottom footer -->
+            <Border DockPanel.Dock="Bottom" Background="{DynamicResource ThemeElevated}" Padding="14,10">
                 <StackPanel Spacing="8">
                     <TextBlock Name="StatusText" Classes="p" Text="" MaxLines="2" TextTrimming="CharacterEllipsis" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
                         <Button Name="ClearKeyButton" Classes="pixelBtn" Content="Borrar clave" IsVisible="False" />
                         <Button Name="LaterButton" Classes="pixelBtn" Content="Cerrar" />
-                        <Button Name="ConnectButton" Classes="pixelPrimary" Content="Guardar" />
+                        <Button Name="ConnectButton" Classes="pixelPrimary" Content="Guardar IA" />
                     </StackPanel>
                 </StackPanel>
             </Border>
 
-            <Rectangle DockPanel.Dock="Bottom" Height="2" Fill="#171324" />
+            <Rectangle DockPanel.Dock="Bottom" Height="2" Fill="{DynamicResource ThemeOutline}" />
 
-            <StackPanel Margin="16,12" Spacing="10">
+            <!-- Tab contents -->
+            <Panel Margin="16,12">
 
-                <StackPanel Spacing="5">
-                    <TextBlock Classes="step" Text="1 · Proveedor de IA (Gemini / OpenRouter)" />
-                    <Grid ColumnDefinitions="*,Auto">
-                        <ComboBox Grid.Column="0" Name="ProviderPicker"
+                <!-- TAB 1: IA y Velocidad -->
+                <StackPanel Name="TabAiPanel" Spacing="10" IsVisible="True">
+                    <StackPanel Spacing="5">
+                        <TextBlock Classes="step" Text="1 · Proveedor de IA (Gemini / OpenRouter)" />
+                        <Grid ColumnDefinitions="*,Auto">
+                            <ComboBox Grid.Column="0" Name="ProviderPicker"
+                                      MinWidth="0" HorizontalAlignment="Stretch"
+                                      FontFamily="Consolas" FontSize="12"
+                                      Background="{DynamicResource ThemeOutline}" Foreground="{DynamicResource ThemeLight}"
+                                      BorderBrush="{DynamicResource ThemeShadow}" BorderThickness="2" CornerRadius="0" />
+                            <Button Grid.Column="1" Name="SignupButton" Classes="pixelBtn"
+                                    Content="Obtener token" Margin="8,0,0,0" />
+                        </Grid>
+                        <TextBlock Name="ProviderNote" Classes="p" Text="" />
+                    </StackPanel>
+
+                    <Rectangle Height="2" Fill="{DynamicResource ThemeElevated}" />
+
+                    <StackPanel Spacing="5">
+                        <TextBlock Classes="step" Text="2 · Token / API key" />
+                        <Grid ColumnDefinitions="*,Auto,Auto">
+                            <TextBox Grid.Column="0" Name="KeyBox"
+                                     MinWidth="0"
+                                     PasswordChar="•"
+                                     Watermark="Pega aqui tu API key..."
+                                     FontFamily="Consolas" FontSize="12"
+                                     Background="{DynamicResource ThemeOutline}" Foreground="{DynamicResource ThemeLight}"
+                                     CaretBrush="{DynamicResource ThemeAccent}" SelectionBrush="{DynamicResource ThemeShadow}"
+                                     BorderBrush="{DynamicResource ThemeElevated}" BorderThickness="2" CornerRadius="0"
+                                     Padding="8,7" />
+                            <Button Grid.Column="1" Name="PasteButton" Classes="pixelBtn" Content="Pegar" Margin="6,0,0,0" />
+                            <Button Grid.Column="2" Name="RevealButton" Classes="pixelBtn" Content="Ver" Margin="6,0,0,0" />
+                        </Grid>
+                        <TextBlock Name="LengthHint" Classes="p" Text="" />
+                    </StackPanel>
+
+                    <Rectangle Height="2" Fill="{DynamicResource ThemeElevated}" />
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Classes="step" Text="3 · Modelo habilitado y velocidad" />
+                        <Grid ColumnDefinitions="*,Auto">
+                            <ComboBox Grid.Column="0" Name="ModelPicker"
+                                      MinWidth="0" HorizontalAlignment="Stretch"
+                                      FontFamily="Consolas" FontSize="12"
+                                      Background="{DynamicResource ThemeOutline}" Foreground="{DynamicResource ThemeLight}"
+                                      BorderBrush="{DynamicResource ThemeShadow}" BorderThickness="2" CornerRadius="0" />
+                            <Button Grid.Column="1" Name="LoadModelsButton" Classes="pixelBtn"
+                                    Content="Cargar modelos" Margin="8,0,0,0" />
+                        </Grid>
+                        <TextBlock Name="ModelsHint" Classes="p" Text="Pega un token y pulsa Cargar modelos para listar solo los habilitados." />
+
+                        <Grid ColumnDefinitions="Auto,*" Margin="0,2,0,0">
+                            <TextBlock Grid.Column="0" Text="Esfuerzo:"
+                                       FontFamily="Consolas" FontSize="12" FontWeight="Bold"
+                                       Foreground="{DynamicResource ThemeAccent}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <ComboBox Grid.Column="1" Name="EffortPicker"
+                                      MinWidth="0" HorizontalAlignment="Stretch"
+                                      FontFamily="Consolas" FontSize="12"
+                                      Background="{DynamicResource ThemeOutline}" Foreground="{DynamicResource ThemeLight}"
+                                      BorderBrush="{DynamicResource ThemeShadow}" BorderThickness="2" CornerRadius="0" />
+                        </Grid>
+
+                        <CheckBox Name="FastDefaultCheck" Classes="pixelCheck" Margin="0,4,0,0"
+                                  Content="Activar modo Rapido por defecto en el prompt (esfuerzo minimo)" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- TAB 2: Pulpo y Skins -->
+                <StackPanel Name="TabPetPanel" Spacing="12" IsVisible="False">
+                    <StackPanel Spacing="5">
+                        <TextBlock Classes="step" Text="1 · Pantalla asignada al pulpo" />
+                        <ComboBox Name="ScreenPicker"
                                   MinWidth="0" HorizontalAlignment="Stretch"
                                   FontFamily="Consolas" FontSize="12"
-                                  Background="#171324" Foreground="#F1F0FD"
-                                  BorderBrush="#76468E" BorderThickness="2" CornerRadius="0" />
-                        <Button Grid.Column="1" Name="SignupButton" Classes="pixelBtn"
-                                Content="Obtener token" Margin="8,0,0,0" />
-                    </Grid>
-                    <TextBlock Name="ProviderNote" Classes="p" Text="" />
+                                  Background="{DynamicResource ThemeOutline}" Foreground="{DynamicResource ThemeLight}"
+                                  BorderBrush="{DynamicResource ThemeShadow}" BorderThickness="2" CornerRadius="0" />
+                        <TextBlock Classes="p"
+                                   Text="En 'Todas las pantallas' el pulpo salta en parabola al cruzar de un monitor a otro." />
+                    </StackPanel>
+
+                    <Rectangle Height="2" Fill="{DynamicResource ThemeElevated}" />
+
+                    <StackPanel Spacing="8">
+                        <TextBlock Classes="step" Text="2 · Paleta / Skin pixel-art (se aplica en vivo)" />
+                        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto">
+                            <Button Grid.Row="0" Grid.Column="0" Name="SkinClassicButton" Classes="skinCard" Margin="0,0,6,8">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Morado Clasico" FontFamily="Consolas" FontSize="12" FontWeight="Bold" Foreground="#F1F0FD" />
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <Border Width="18" Height="12" Background="#241C38" />
+                                        <Border Width="18" Height="12" Background="#76468E" />
+                                        <Border Width="18" Height="12" Background="#8E57AA" />
+                                        <Border Width="18" Height="12" Background="#CDE1FF" />
+                                        <Border Width="18" Height="12" Background="#F1F0FD" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Button>
+
+                            <Button Grid.Row="0" Grid.Column="1" Name="SkinCoralButton" Classes="skinCard" Margin="6,0,0,8">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Coral Atardecer" FontFamily="Consolas" FontSize="12" FontWeight="Bold" Foreground="#FFF6EB" />
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <Border Width="18" Height="12" Background="#2E1A22" />
+                                        <Border Width="18" Height="12" Background="#A83B57" />
+                                        <Border Width="18" Height="12" Background="#E05A5A" />
+                                        <Border Width="18" Height="12" Background="#FFE0A3" />
+                                        <Border Width="18" Height="12" Background="#FFF6EB" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Button>
+
+                            <Button Grid.Row="1" Grid.Column="0" Name="SkinCyanButton" Classes="skinCard" Margin="0,0,6,0">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Bioluces Cian" FontFamily="Consolas" FontSize="12" FontWeight="Bold" Foreground="#EDFFFC" />
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <Border Width="18" Height="12" Background="#142633" />
+                                        <Border Width="18" Height="12" Background="#1F6E8C" />
+                                        <Border Width="18" Height="12" Background="#2FA4B8" />
+                                        <Border Width="18" Height="12" Background="#A7FFF0" />
+                                        <Border Width="18" Height="12" Background="#EDFFFC" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Button>
+
+                            <Button Grid.Row="1" Grid.Column="1" Name="SkinEmeraldButton" Classes="skinCard" Margin="6,0,0,0">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Esmeralda Bosque" FontFamily="Consolas" FontSize="12" FontWeight="Bold" Foreground="#F4FCEB" />
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <Border Width="18" Height="12" Background="#182C23" />
+                                        <Border Width="18" Height="12" Background="#2D7A5E" />
+                                        <Border Width="18" Height="12" Background="#45A875" />
+                                        <Border Width="18" Height="12" Background="#D8F7A8" />
+                                        <Border Width="18" Height="12" Background="#F4FCEB" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                    </StackPanel>
+
+                    <Rectangle Height="2" Fill="{DynamicResource ThemeElevated}" />
+
+                    <StackPanel Spacing="4">
+                        <CheckBox Name="MusicVibeCheck" Classes="pixelCheck"
+                                  Content="Reaccion musical del pulpo (audifonos y notas cuando suena musica)" />
+                        <TextBlock Classes="p" Text="Solo se activa cuando el pulpo descansa en Idle; nunca interfiere con huida ni burbujas." />
+                    </StackPanel>
                 </StackPanel>
 
-                <Rectangle Height="2" Fill="#352852" />
+                <!-- TAB 3: Atajos y Sistema -->
+                <StackPanel Name="TabSystemPanel" Spacing="12" IsVisible="False">
+                    <StackPanel Spacing="6">
+                        <TextBlock Classes="step" Text="1 · Atajo global de teclado para abrir el prompt" />
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                            <Border Grid.Column="0" Name="HotkeyDisplayBorder"
+                                    Background="{DynamicResource ThemeOutline}"
+                                    BorderBrush="{DynamicResource ThemeAccent}"
+                                    BorderThickness="2" Padding="10,7">
+                                <TextBlock Name="HotkeyDisplayText"
+                                           FontFamily="Consolas" FontSize="13" FontWeight="Bold"
+                                           Foreground="{DynamicResource ThemeAccent}"
+                                           Text="Alt+Space" />
+                            </Border>
+                            <Button Grid.Column="1" Name="RecordHotkeyButton" Classes="pixelBtn" Content="Grabar..." Margin="6,0,0,0" />
+                            <Button Grid.Column="2" Name="ClearHotkeyButton" Classes="pixelBtn" Content="Quitar" Margin="6,0,0,0" />
+                            <Button Grid.Column="3" Name="ResetHotkeyButton" Classes="pixelBtn" Content="Defecto" Margin="6,0,0,0" />
+                        </Grid>
+                        <TextBlock Name="HotkeyHint" Classes="p"
+                                   Text="Pulsa 'Grabar...' y presiona Ctrl/Alt/Shift + una tecla (ej. Alt+Space o Ctrl+Shift+P)." />
+                    </StackPanel>
 
-                <StackPanel Spacing="5">
-                    <TextBlock Classes="step" Text="2 · Token / API key" />
-                    <Grid ColumnDefinitions="*,Auto,Auto">
-                        <TextBox Grid.Column="0" Name="KeyBox"
-                                 MinWidth="0"
-                                 PasswordChar="•"
-                                 Watermark="Pega aqui tu API key..."
-                                 FontFamily="Consolas" FontSize="12"
-                                 Background="#171324" Foreground="#F1F0FD"
-                                 CaretBrush="#CDE1FF" SelectionBrush="#76468E"
-                                 BorderBrush="#352852" BorderThickness="2" CornerRadius="0"
-                                 Padding="8,7" />
-                        <Button Grid.Column="1" Name="PasteButton" Classes="pixelBtn" Content="Pegar" Margin="6,0,0,0"
-                                ToolTip.Tip="Pegar desde el portapapeles" />
-                        <Button Grid.Column="2" Name="RevealButton" Classes="pixelBtn" Content="Ver" Margin="6,0,0,0"
-                                ToolTip.Tip="Mostrar u ocultar la clave" />
-                    </Grid>
-                    <TextBlock Name="LengthHint" Classes="p" Text="" />
+                    <Rectangle Height="2" Fill="{DynamicResource ThemeElevated}" />
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Classes="step" Text="2 · Temporizador Pomodoro (minutos)" />
+                        <Grid ColumnDefinitions="Auto,110,20,Auto,110">
+                            <TextBlock Grid.Column="0" Text="Enfoque:" VerticalAlignment="Center" Margin="0,0,8,0"
+                                       FontFamily="Consolas" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeAccent}" />
+                            <NumericUpDown Grid.Column="1" Name="PomoWorkInput" Minimum="1" Maximum="180" Value="25" FormatString="0"
+                                           FontFamily="Consolas" FontSize="12"
+                                           Background="{DynamicResource ThemeOutline}" Foreground="{DynamicResource ThemeLight}"
+                                           BorderBrush="{DynamicResource ThemeShadow}" BorderThickness="2" CornerRadius="0" />
+                            <TextBlock Grid.Column="3" Text="Descanso:" VerticalAlignment="Center" Margin="0,0,8,0"
+                                       FontFamily="Consolas" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeAccent}" />
+                            <NumericUpDown Grid.Column="4" Name="PomoBreakInput" Minimum="1" Maximum="60" Value="5" FormatString="0"
+                                           FontFamily="Consolas" FontSize="12"
+                                           Background="{DynamicResource ThemeOutline}" Foreground="{DynamicResource ThemeLight}"
+                                           BorderBrush="{DynamicResource ThemeShadow}" BorderThickness="2" CornerRadius="0" />
+                        </Grid>
+                        <TextBlock Classes="p" Text="Tambien puedes escribir en el prompt: 'pon un pomodoro' o 'avisame en 15 min...'." />
+                    </StackPanel>
+
+                    <Rectangle Height="2" Fill="{DynamicResource ThemeElevated}" />
+
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="step" Text="3 · Inicio automatico con Windows" />
+                        <CheckBox Name="StartupCheck" Classes="pixelCheck"
+                                  Content="Iniciar DesktopPet automaticamente al encender Windows" />
+                        <TextBlock Classes="p" Text="Se guarda en tu usuario actual (HKCU Run) sin permisos de administrador." />
+                    </StackPanel>
                 </StackPanel>
 
-                <Rectangle Height="2" Fill="#352852" />
-
-                <StackPanel Spacing="6">
-                    <TextBlock Classes="step" Text="3 · Modelo habilitado y esfuerzo de pensamiento" />
-                    <Grid ColumnDefinitions="*,Auto">
-                        <ComboBox Grid.Column="0" Name="ModelPicker"
-                                  MinWidth="0" HorizontalAlignment="Stretch"
-                                  FontFamily="Consolas" FontSize="12"
-                                  Background="#171324" Foreground="#F1F0FD"
-                                  BorderBrush="#76468E" BorderThickness="2" CornerRadius="0" />
-                        <Button Grid.Column="1" Name="LoadModelsButton" Classes="pixelBtn"
-                                Content="Cargar modelos" Margin="8,0,0,0"
-                                ToolTip.Tip="Consulta los modelos habilitados para tu token" />
-                    </Grid>
-                    <TextBlock Name="ModelsHint" Classes="p" Text="Pega un token y pulsa Cargar modelos para listar solo los habilitados." />
-
-                    <Grid ColumnDefinitions="Auto,*" Margin="0,4,0,0">
-                        <TextBlock Grid.Column="0" Text="Esfuerzo:"
-                                   FontFamily="Consolas" FontSize="12" FontWeight="Bold"
-                                   Foreground="#CDE1FF" VerticalAlignment="Center" Margin="0,0,10,0" />
-                        <ComboBox Grid.Column="1" Name="EffortPicker"
-                                  MinWidth="0" HorizontalAlignment="Stretch"
-                                  FontFamily="Consolas" FontSize="12"
-                                  Background="#171324" Foreground="#F1F0FD"
-                                  BorderBrush="#76468E" BorderThickness="2" CornerRadius="0" />
-                    </Grid>
-                </StackPanel>
-
-                <Rectangle Height="2" Fill="#352852" />
-
-                <StackPanel Spacing="5">
-                    <TextBlock Classes="step" Text="4 · Pantalla del pulpo" />
-                    <ComboBox Name="ScreenPicker"
-                              MinWidth="0" HorizontalAlignment="Stretch"
-                              FontFamily="Consolas" FontSize="12"
-                              Background="#171324" Foreground="#F1F0FD"
-                              BorderBrush="#76468E" BorderThickness="2" CornerRadius="0" />
-                    <TextBlock Name="ScreenHint" Classes="p"
-                               Text="En 'Todas las pantallas' el pulpo salta en parabola al cruzar de un monitor a otro." />
-                </StackPanel>
-
-            </StackPanel>
+            </Panel>
         </DockPanel>
     </Panel>
 </Window>

@@ -6,22 +6,27 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using DesktopPet.Core.Assistant;
 using Microsoft.Extensions.Logging;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
 
 namespace DesktopPet.Services;
 
 /// <summary>
-/// Captures the primary desktop monitor using a 1:1 Win32 GDI <c>BitBlt</c> (which always works
-/// under Windows DWM, unlike <c>StretchBlt</c> directly from the desktop DC), reads the BGRA32
-/// buffer via <c>GetDIBits</c>, downscales in pure C# to <c>&lt;= 1280px</c> wide, and encodes a
-/// PNG data URL via Avalonia's <see cref="WriteableBitmap.Save(Stream)"/>.
+/// Captures the active desktop monitor (the monitor containing the foreground window, falling back
+/// to the primary display) using a 1:1 Win32 GDI <c>BitBlt</c>, downscales in pure C# to
+/// <c>&lt;= 1024px</c> wide, and encodes a compact JPEG (quality 78) via Windows Imaging Component
+/// (WIC) — ~8-12x smaller and faster to upload than lossless PNG.
 /// </summary>
 public sealed partial class Win32ScreenCaptureService : IScreenCaptureService
 {
     private const int MaxWidth = 1280;
+    private const int MaxJpegWidth = 1024;
+    private const float JpegQuality = 0.78f;
     private const int SmCxScreen = 0;
     private const int SmCyScreen = 1;
     private const uint SrcCopy = 0x00CC0020;
     private const uint DibRgbColors = 0;
+    private const uint MonitorDefaultToNearest = 2;
 
     private readonly ILogger<Win32ScreenCaptureService> _logger;
 
@@ -32,8 +37,7 @@ public sealed partial class Win32ScreenCaptureService : IScreenCaptureService
 
     public unsafe string? CaptureScreenDataUrl()
     {
-        var srcWidth = GetSystemMetrics(SmCxScreen);
-        var srcHeight = GetSystemMetrics(SmCyScreen);
+        var (srcLeft, srcTop, srcWidth, srcHeight) = ResolveActiveMonitorRect();
         if (srcWidth <= 0 || srcHeight <= 0)
         {
             return null;
@@ -62,9 +66,9 @@ public sealed partial class Win32ScreenCaptureService : IScreenCaptureService
             }
 
             oldBitmap = SelectObject(memDc, hBitmap);
-            if (!BitBlt(memDc, 0, 0, srcWidth, srcHeight, screenDc, 0, 0, SrcCopy))
+            if (!BitBlt(memDc, 0, 0, srcWidth, srcHeight, screenDc, srcLeft, srcTop, SrcCopy))
             {
-                _logger.LogWarning("Screen capture failed: BitBlt 1:1 returned false ({W}x{H})", srcWidth, srcHeight);
+                _logger.LogWarning("Screen capture failed: BitBlt 1:1 returned false ({L},{T} {W}x{H})", srcLeft, srcTop, srcWidth, srcHeight);
                 return null;
             }
 
@@ -93,10 +97,10 @@ public sealed partial class Win32ScreenCaptureService : IScreenCaptureService
                 }
             }
 
-            var dataUrl = EncodeBgraToPngDataUrl(srcPixels, srcWidth, srcHeight, out var dstWidth, out var dstHeight, out var pngBytes);
+            var dataUrl = EncodeBgraToJpegDataUrl(srcPixels, srcWidth, srcHeight, out var dstWidth, out var dstHeight, out var imgBytes);
             _logger.LogInformation(
-                "Captured screen ({SrcW}x{SrcH} -> {DstW}x{DstH}, {Kb} KB PNG)",
-                srcWidth, srcHeight, dstWidth, dstHeight, pngBytes / 1024);
+                "Captured active monitor ({L},{T} {SrcW}x{SrcH} -> {DstW}x{DstH}, {Kb} KB JPEG)",
+                srcLeft, srcTop, srcWidth, srcHeight, dstWidth, dstHeight, imgBytes / 1024);
             return dataUrl;
         }
         catch (Exception ex)
@@ -110,6 +114,91 @@ public sealed partial class Win32ScreenCaptureService : IScreenCaptureService
             if (hBitmap != IntPtr.Zero) DeleteObject(hBitmap);
             if (memDc != IntPtr.Zero) DeleteDC(memDc);
             if (screenDc != IntPtr.Zero) ReleaseDC(IntPtr.Zero, screenDc);
+        }
+    }
+
+    private (int Left, int Top, int Width, int Height) ResolveActiveMonitorRect()
+    {
+        try
+        {
+            var fg = GetForegroundWindow();
+            if (fg != IntPtr.Zero)
+            {
+                var hMon = MonitorFromWindow(fg, MonitorDefaultToNearest);
+                if (hMon != IntPtr.Zero)
+                {
+                    var info = new MonitorInfo { cbSize = (uint)Marshal.SizeOf<MonitorInfo>() };
+                    if (GetMonitorInfoW(hMon, ref info))
+                    {
+                        var w = info.rcMonitor.Right - info.rcMonitor.Left;
+                        var h = info.rcMonitor.Bottom - info.rcMonitor.Top;
+                        if (w > 0 && h > 0)
+                        {
+                            return (info.rcMonitor.Left, info.rcMonitor.Top, w, h);
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Could not resolve active foreground monitor; falling back to primary");
+        }
+
+        return (0, 0, GetSystemMetrics(SmCxScreen), GetSystemMetrics(SmCyScreen));
+    }
+
+    /// <summary>
+    /// Downscales BGRA32 pixels to <c>&lt;= 1024px</c> wide and encodes a fast, compact JPEG data
+    /// URL via Windows WIC (~8-12x smaller than lossless PNG). Falls back to PNG if WIC is unavailable.
+    /// </summary>
+    public static string EncodeBgraToJpegDataUrl(
+        byte[] srcPixels,
+        int srcWidth,
+        int srcHeight,
+        out int dstWidth,
+        out int dstHeight,
+        out int jpegByteLength)
+    {
+        dstWidth = srcWidth > MaxJpegWidth ? MaxJpegWidth : srcWidth;
+        dstHeight = srcWidth > MaxJpegWidth
+            ? Math.Max(1, (int)Math.Round(srcHeight * (MaxJpegWidth / (double)srcWidth)))
+            : srcHeight;
+
+        var dstPixels = DownscaleAndOpaque(srcPixels, srcWidth, srcHeight, dstWidth, dstHeight);
+
+        try
+        {
+            using var ras = new InMemoryRandomAccessStream();
+            var props = new BitmapPropertySet
+            {
+                { "ImageQuality", new BitmapTypedValue(JpegQuality, Windows.Foundation.PropertyType.Single) },
+            };
+
+            var encoder = BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, ras, props).AsTask().GetAwaiter().GetResult();
+            encoder.SetPixelData(
+                BitmapPixelFormat.Bgra8,
+                BitmapAlphaMode.Ignore,
+                (uint)dstWidth,
+                (uint)dstHeight,
+                96.0,
+                96.0,
+                dstPixels);
+            encoder.FlushAsync().AsTask().GetAwaiter().GetResult();
+
+            ras.Seek(0);
+            var len = (int)ras.Size;
+            var arr = new byte[len];
+            using var reader = new DataReader(ras.GetInputStreamAt(0));
+            reader.LoadAsync((uint)len).AsTask().GetAwaiter().GetResult();
+            reader.ReadBytes(arr);
+
+            jpegByteLength = arr.Length;
+            return $"data:image/jpeg;base64,{Convert.ToBase64String(arr)}";
+        }
+        catch
+        {
+            return EncodeBgraToPngDataUrl(srcPixels, srcWidth, srcHeight, out dstWidth, out dstHeight, out jpegByteLength);
         }
     }
 
@@ -194,6 +283,34 @@ public sealed partial class Win32ScreenCaptureService : IScreenCaptureService
         public uint biClrUsed;
         public uint biClrImportant;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RectNative
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public uint cbSize;
+        public RectNative rcMonitor;
+        public RectNative rcWork;
+        public uint dwFlags;
+    }
+
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetMonitorInfoW(IntPtr hMonitor, ref MonitorInfo lpmi);
 
     [LibraryImport("user32.dll")]
     private static partial int GetSystemMetrics(int nIndex);

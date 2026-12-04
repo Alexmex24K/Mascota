@@ -1,12 +1,16 @@
 using System;
-using Avalonia;
+using System.Collections.Generic;
 using System.IO;
-using Avalonia.Media.Imaging;
+using System.Runtime.InteropServices;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using DesktopPet.Core.Configuration;
 using DesktopPet.Core.Input;
+using DesktopPet.Core.Rendering;
 using DesktopPet.Services;
 using Microsoft.Extensions.Logging;
 
@@ -22,10 +26,13 @@ namespace DesktopPet.UI;
 public partial class FunctionsDrawerWindow : Window
 {
     private readonly MainWindow _mainWindow;
+    private readonly ReminderPomodoroService _reminders;
+    private readonly AppPrefsStore _appPrefs;
     private readonly PetSettings _settings;
     private readonly ICursorTracker _cursorTracker;
     private readonly ILogger<FunctionsDrawerWindow> _logger;
     private readonly FunctionsDrawerCanvas _canvas = new();
+    private readonly Dictionary<string, (byte[] Pixels, PixelSize Size)> _rawIcons = new();
 
     private const double AnimDurationSeconds = 0.22;
 
@@ -51,6 +58,7 @@ public partial class FunctionsDrawerWindow : Window
     private double _closedY;
     private IntPtr _hwnd;
     private Flyout? _flyout;
+    private Flyout? _pomodoroFlyout;
     private bool _isFlyoutOpen;
     private DispatcherTimer? _autoHideTimer;
     private double _unattendedSeconds;
@@ -60,11 +68,15 @@ public partial class FunctionsDrawerWindow : Window
 
     public FunctionsDrawerWindow(
         MainWindow mainWindow,
+        ReminderPomodoroService reminders,
+        AppPrefsStore appPrefs,
         IConfigurationService config,
         ICursorTracker cursorTracker,
         ILogger<FunctionsDrawerWindow> logger)
     {
         _mainWindow = mainWindow;
+        _reminders = reminders;
+        _appPrefs = appPrefs;
         _settings = config.Settings;
         _cursorTracker = cursorTracker;
         _logger = logger;
@@ -75,6 +87,7 @@ public partial class FunctionsDrawerWindow : Window
         host.Children.Insert(0, _canvas);
 
         LoadSlotIcons();
+        PixelArtFrame.PaletteChanged += ApplyIconsPalette;
         WireUpMenu();
 
         _mainWindow.EnteredHouse += OnPetEnteredHouse;
@@ -137,6 +150,7 @@ public partial class FunctionsDrawerWindow : Window
             _isAwaitingPetArrival = false;
             StopAutoHide();
             _flyout?.Hide();
+            _pomodoroFlyout?.Hide();
             DrawerClosing?.Invoke();
         }
 
@@ -254,7 +268,7 @@ public partial class FunctionsDrawerWindow : Window
     /// </summary>
     private void LoadSlotIcons()
     {
-        foreach (var name in new[] { "house_icon", "chat_icon", "history_icon", "settings_icon" })
+        foreach (var name in new[] { "house_icon", "chat_icon", "pomodoro_icon", "history_icon", "settings_icon" })
         {
             var path = Path.Combine(AppContext.BaseDirectory, "Assets", "Sprites", $"{name}.png");
             if (!File.Exists(path))
@@ -263,7 +277,44 @@ public partial class FunctionsDrawerWindow : Window
                 continue;
             }
 
-            this.FindControl<Image>($"{name}Image")!.Source = new Bitmap(path);
+            using var bmp = new Bitmap(path);
+            var size = bmp.PixelSize;
+            var stride = size.Width * 4;
+            var pixels = new byte[stride * size.Height];
+            var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+            try
+            {
+                bmp.CopyPixels(new PixelRect(0, 0, size.Width, size.Height), handle.AddrOfPinnedObject(), pixels.Length, stride);
+            }
+            finally
+            {
+                handle.Free();
+            }
+
+            _rawIcons[name] = (pixels, size);
+        }
+
+        ApplyIconsPalette(PixelArtFrame.CurrentPalette);
+    }
+
+    private void ApplyIconsPalette(PetThemePalette palette)
+    {
+        foreach (var (name, (pixels, size)) in _rawIcons)
+        {
+            var img = this.FindControl<Image>($"{name}Image");
+            if (img is null)
+            {
+                continue;
+            }
+
+            var remapped = PetThemePalette.RemapBgraPixels(pixels, palette);
+            var wb = new WriteableBitmap(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Unpremul);
+            using (var fb = wb.Lock())
+            {
+                Marshal.Copy(remapped, 0, fb.Address, remapped.Length);
+            }
+
+            img.Source = wb;
         }
     }
 
@@ -279,26 +330,21 @@ public partial class FunctionsDrawerWindow : Window
     /// <summary>The settings/token slot was pressed.</summary>
     public event Action? SettingsRequested;
 
+    /// <summary>Raised when a user starts or cancels Pomodoro from the drawer so the pet can announce it.</summary>
+    public event Action<string>? PomodoroMessage;
+
     /// <summary>The drawer itself is retracting, so any panel anchored beneath it should fold away too.</summary>
     public event Action? DrawerClosing;
 
     private void WireUpMenu()
     {
         var askButton = this.FindControl<Button>("AskButton")!;
-
-        // With the assistant switched off in settings.json the slot would open a prompt box that
-        // nothing is listening to (App wires AskRequested only when enabled), so the button is
-        // taken out of the bar rather than left there to do nothing. IsVisible=false collapses it
-        // in the StackPanel, so the remaining slots close the gap instead of leaving a hole.
         askButton.IsVisible = _settings.Assistant.Enabled;
 
         askButton.Click += (_, _) =>
         {
-            // Close the house flyout if it was open so the two menus never overlap.
             _flyout?.Hide();
-
-            // The panel unfolds from under the bar, so the bar stays put while it is up — the
-            // countdown would otherwise retract the drawer out from over an open prompt box.
+            _pomodoroFlyout?.Hide();
             _isAwaitingPetArrival = false;
             StopAutoHide();
             AskRequested?.Invoke();
@@ -307,6 +353,7 @@ public partial class FunctionsDrawerWindow : Window
         this.FindControl<Button>("HistoryButton")!.Click += (_, _) =>
         {
             _flyout?.Hide();
+            _pomodoroFlyout?.Hide();
             StopAutoHide();
             HistoryRequested?.Invoke();
             AnimateTo(open: false);
@@ -317,9 +364,62 @@ public partial class FunctionsDrawerWindow : Window
         settingsButton.Click += (_, _) =>
         {
             _flyout?.Hide();
+            _pomodoroFlyout?.Hide();
             StopAutoHide();
             SettingsRequested?.Invoke();
             AnimateTo(open: false);
+        };
+
+        // Pomodoro slot flyout
+        var pomoButton = this.FindControl<Button>("PomodoroButton")!;
+        var pomoFlyout = (Flyout)pomoButton.Flyout!;
+        _pomodoroFlyout = pomoFlyout;
+        var pomoStatus = this.FindControl<TextBlock>("PomodoroStatusLabel")!;
+        var startWorkBtn = this.FindControl<Button>("StartWorkButton")!;
+        var startBreakBtn = this.FindControl<Button>("StartBreakButton")!;
+        var cancelPomoBtn = this.FindControl<Button>("CancelPomodoroButton")!;
+
+        pomoFlyout.Opening += (_, _) =>
+        {
+            _isFlyoutOpen = true;
+            _flyout?.Hide();
+            HouseOpening?.Invoke();
+
+            startWorkBtn.Content = $"Enfoque ({_appPrefs.Current.PomodoroWorkMinutes} min)";
+            startBreakBtn.Content = $"Descanso ({_appPrefs.Current.PomodoroBreakMinutes} min)";
+            var active = _reminders.Phase != PomodoroPhase.Idle;
+            cancelPomoBtn.IsVisible = active;
+            pomoStatus.Text = _reminders.FormatStatusSummary();
+        };
+
+        pomoFlyout.Closed += (_, _) =>
+        {
+            _isFlyoutOpen = false;
+            _unattendedSeconds = 0;
+        };
+
+        startWorkBtn.Click += (_, _) =>
+        {
+            var msg = _reminders.StartPomodoroWork();
+            pomoFlyout.Hide();
+            AnimateTo(open: false);
+            PomodoroMessage?.Invoke(msg);
+        };
+
+        startBreakBtn.Click += (_, _) =>
+        {
+            var msg = _reminders.StartPomodoroBreak();
+            pomoFlyout.Hide();
+            AnimateTo(open: false);
+            PomodoroMessage?.Invoke(msg);
+        };
+
+        cancelPomoBtn.Click += (_, _) =>
+        {
+            var msg = _reminders.CancelPomodoro();
+            pomoFlyout.Hide();
+            AnimateTo(open: false);
+            PomodoroMessage?.Invoke(msg);
         };
 
         var houseButton = this.FindControl<Button>("HouseButton")!;

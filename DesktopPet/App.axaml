@@ -2,6 +2,15 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="DesktopPet.App"
              RequestedThemeVariant="Dark">
+    <Application.Resources>
+        <SolidColorBrush x:Key="ThemeOutline" Color="#171324" />
+        <SolidColorBrush x:Key="ThemeBody" Color="#241C38" />
+        <SolidColorBrush x:Key="ThemeElevated" Color="#352852" />
+        <SolidColorBrush x:Key="ThemeShadow" Color="#76468E" />
+        <SolidColorBrush x:Key="ThemeMain" Color="#8E57AA" />
+        <SolidColorBrush x:Key="ThemeAccent" Color="#CDE1FF" />
+        <SolidColorBrush x:Key="ThemeLight" Color="#F1F0FD" />
+    </Application.Resources>
     <Application.Styles>
         <FluentTheme />
     </Application.Styles>

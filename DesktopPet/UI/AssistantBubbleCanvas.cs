@@ -36,6 +36,10 @@ public sealed class AssistantBubbleCanvas : Control
     private const double LinkGap = 10.0;
     private const double LinkPadX = 8.0;
     private const double LinkPadY = 5.0;
+    private const double ActionsGap = 10.0;
+    private const double ActionBtnHeight = 24.0;
+    private const double ActionBtnPadX = 10.0;
+    private const double ActionBtnSpacing = 8.0;
 
     private static readonly IBrush TextBrush = PixelArtFrame.LightTextBrush;
     private static readonly IBrush FooterBrush = PixelArtFrame.PurpleBrush;
@@ -58,11 +62,19 @@ public sealed class AssistantBubbleCanvas : Control
     /// <summary>Clickable hit area of the pixel-art link button, in window coordinates.</summary>
     public Rect LinkRect { get; private set; }
 
+    /// <summary>Clickable hit area of the pixel-art Copy button, in window coordinates.</summary>
+    public Rect CopyRect { get; private set; }
+
+    /// <summary>Clickable hit area of the pixel-art Follow-up button, in window coordinates.</summary>
+    public Rect FollowUpRect { get; private set; }
+
     private string _text = string.Empty;
     private string _footer = string.Empty;
     private string _linkLabel = string.Empty;
     private bool _isError;
     private bool _isThinking;
+    private bool _showActions;
+    private bool _copiedFeedback;
 
     public void SetThinking()
     {
@@ -72,17 +84,31 @@ public sealed class AssistantBubbleCanvas : Control
         _footer = string.Empty;
         _linkLabel = string.Empty;
         _isError = false;
+        _showActions = false;
+        _copiedFeedback = false;
         LinkRect = default;
+        CopyRect = default;
+        FollowUpRect = default;
     }
 
-    public void SetAnswer(string text, string footer, bool isError, string linkLabel)
+    public void SetAnswer(string text, string footer, bool isError, string linkLabel, bool showActions = true)
     {
         _isThinking = false;
         _text = text;
         _footer = footer;
         _isError = isError;
         _linkLabel = linkLabel;
+        _showActions = showActions && !isError;
+        _copiedFeedback = false;
         LinkRect = default;
+        CopyRect = default;
+        FollowUpRect = default;
+    }
+
+    public void SetCopiedFeedback(bool copied)
+    {
+        _copiedFeedback = copied;
+        InvalidateVisual();
     }
 
     /// <summary>
@@ -112,19 +138,21 @@ public sealed class AssistantBubbleCanvas : Control
         return Math.Clamp((int)Math.Round(wave * 3.0), 0, 3);
     }
 
-    public static double MeasureHeight(string text, string footer, string linkLabel)
+    public static double MeasureHeight(string text, string footer, string linkLabel, bool showActions = false)
     {
         var body = BuildText(text, TextBrush).Height;
         var link = linkLabel.Length == 0 ? 0 : BuildLink(linkLabel).Height + (LinkPadY * 2) + LinkGap;
+        var actions = showActions ? ActionBtnHeight + ActionsGap : 0;
         var foot = footer.Length == 0 ? 0 : BuildFooter(footer).Height + FooterGap + PixelArtFrame.Px;
-        return body + link + foot + (Inset * 2) + MusicBubbleCanvas.GetFixedChromeHeight(BubbleWidth);
+        return body + link + actions + foot + (Inset * 2) + MusicBubbleCanvas.GetFixedChromeHeight(BubbleWidth);
     }
 
-    public static double BodyHeightBudget(double windowHeight, string footer, string linkLabel)
+    public static double BodyHeightBudget(double windowHeight, string footer, string linkLabel, bool showActions = false)
     {
         var link = linkLabel.Length == 0 ? 0 : BuildLink(linkLabel).Height + (LinkPadY * 2) + LinkGap;
+        var actions = showActions ? ActionBtnHeight + ActionsGap : 0;
         var foot = footer.Length == 0 ? 0 : BuildFooter(footer).Height + FooterGap + PixelArtFrame.Px;
-        return windowHeight - link - foot - (Inset * 2) - MusicBubbleCanvas.GetFixedChromeHeight(BubbleWidth);
+        return windowHeight - link - actions - foot - (Inset * 2) - MusicBubbleCanvas.GetFixedChromeHeight(BubbleWidth);
     }
 
     public static string TrimToFit(string text, double budget)
@@ -205,6 +233,26 @@ public sealed class AssistantBubbleCanvas : Control
         };
     }
 
+    private static FormattedText BuildActionLabel(string label, IBrush brush)
+    {
+        var typeface = new Typeface("Consolas", FontStyle.Normal, FontWeight.Bold);
+        return new FormattedText(label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11.0, brush);
+    }
+
+    private static void DrawActionButton(DrawingContext context, Rect rect, FormattedText label, bool highlighted)
+    {
+        using (context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased }))
+        {
+            context.FillRectangle(PixelArtFrame.OutlineBrush, new Rect(rect.X - 2, rect.Y - 2, rect.Width + 4, rect.Height + 4));
+            context.FillRectangle(highlighted ? PixelArtFrame.PurpleBrush : PixelArtFrame.ElevatedBrush, rect);
+            context.FillRectangle(highlighted ? PixelArtFrame.IceBlueBrush : PixelArtFrame.ShadowPurpleBrush, new Rect(rect.X, rect.Y, rect.Width, 2));
+        }
+
+        var textX = rect.X + (rect.Width - label.Width) / 2.0;
+        var textY = rect.Y + (rect.Height - label.Height) / 2.0;
+        context.DrawText(label, new Point(textX, textY));
+    }
+
     public override void Render(DrawingContext context)
     {
         base.Render(context);
@@ -229,6 +277,8 @@ public sealed class AssistantBubbleCanvas : Control
             if (_isThinking)
             {
                 LinkRect = default;
+                CopyRect = default;
+                FollowUpRect = default;
                 DrawThinkingDots(context, bounds);
                 return;
             }
@@ -264,6 +314,30 @@ public sealed class AssistantBubbleCanvas : Control
             else
             {
                 LinkRect = default;
+            }
+
+            if (_showActions)
+            {
+                var btnY = Math.Round(y + ActionsGap);
+                var copyLabel = _copiedFeedback ? "Copiado!" : "Copiar";
+                var copyText = BuildActionLabel(copyLabel, _copiedFeedback ? TextBrush : LinkTextBrush);
+                var copyW = Math.Round(copyText.Width + ActionBtnPadX * 2);
+                var copyRect = new Rect(Math.Round(left), btnY, copyW, ActionBtnHeight);
+                DrawActionButton(context, copyRect, copyText, highlighted: _copiedFeedback);
+                CopyRect = copyRect;
+
+                var followText = BuildActionLabel("Seguir >", TextBrush);
+                var followW = Math.Round(followText.Width + ActionBtnPadX * 2);
+                var followRect = new Rect(copyRect.Right + ActionBtnSpacing, btnY, followW, ActionBtnHeight);
+                DrawActionButton(context, followRect, followText, highlighted: false);
+                FollowUpRect = followRect;
+
+                y = copyRect.Bottom;
+            }
+            else
+            {
+                CopyRect = default;
+                FollowUpRect = default;
             }
 
             if (_footer.Length > 0)

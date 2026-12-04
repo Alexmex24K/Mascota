@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using DesktopPet.Core.Assistant;
 using System.Net.Http;
 using Avalonia;
@@ -17,6 +18,7 @@ using DesktopPet.Core.Input;
 using DesktopPet.Core.Media;
 using DesktopPet.Core.Particles;
 using DesktopPet.Core.Physics;
+using DesktopPet.Core.Rendering;
 using DesktopPet.Core.StateMachine;
 using DesktopPet.Core.StateMachine.States;
 using DesktopPet.Helpers;
@@ -55,13 +57,18 @@ public partial class App : Application
         _serviceProvider.GetRequiredService<AssistantPrefsStore>().ApplyTo(config.Settings.Assistant);
         var displayPrefs = _serviceProvider.GetRequiredService<DisplayPrefsStore>();
         _serviceProvider.GetRequiredService<AvaloniaScreenBoundsProvider>().AssignedScreenIndex = displayPrefs.AssignedScreenIndex;
+        var appPrefs = _serviceProvider.GetRequiredService<AppPrefsStore>();
         if (config.Settings.DebugMode)
         {
             _levelSwitch.MinimumLevel = Serilog.Events.LogEventLevel.Debug;
         }
 
         // Force creation now so any load-time exceptions surface before the window opens.
-        _serviceProvider.GetRequiredService<SpriteAtlas>();
+        var atlas = _serviceProvider.GetRequiredService<SpriteAtlas>();
+        var savedPalette = PetThemePalette.FindById(appPrefs.Current.PaletteId);
+        PixelArtFrame.ApplyPalette(savedPalette);
+        atlas.ApplyPalette(savedPalette);
+
         _serviceProvider.GetRequiredService<PetStateMachine>();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
@@ -75,6 +82,12 @@ public partial class App : Application
 
             SetupTrayIcon(mainWindow);
             SetupFunctionsDrawer();
+            SetupMusicVibe();
+            desktop.Exit += (_, _) =>
+            {
+                _serviceProvider?.GetService<Win32GlobalHotkeyService>()?.Dispose();
+                _serviceProvider?.GetService<ReminderPomodoroService>()?.Dispose();
+            };
         }
 
         base.OnFrameworkInitializationCompleted();
@@ -200,8 +213,81 @@ public partial class App : Application
                 }
             };
             input.ThinkingStarted += bubble.ShowThinking;
+            input.StreamUpdated += bubble.ShowStreaming;
             input.ThinkingCancelled += bubble.DismissThinking;
             input.Answered += bubble.Show;
+            bubble.FollowUpRequested += () =>
+            {
+                if (assistant.IsUsable)
+                {
+                    input.Open();
+                }
+                else
+                {
+                    setup.ShowSetup();
+                }
+            };
+
+            // Theme skin switching (live repaint of sprite atlas + all pixel-art UI frames & icons)
+            var atlas = _serviceProvider!.GetRequiredService<SpriteAtlas>();
+            var petContext = _serviceProvider!.GetRequiredService<PetContext>();
+            var mediaWatcher = _serviceProvider!.GetRequiredService<IMediaInfoService>();
+            var appPrefs = _serviceProvider!.GetRequiredService<AppPrefsStore>();
+            var mainWindow = _serviceProvider!.GetRequiredService<MainWindow>();
+
+            setup.PaletteSelected += palette =>
+            {
+                PixelArtFrame.ApplyPalette(palette);
+                atlas.ApplyPalette(palette);
+            };
+            setup.MusicVibeToggled += enabled =>
+            {
+                petContext.IsMusicVibing = enabled && mediaWatcher.IsPlaying;
+            };
+            setup.HotkeyChanged += input.RefreshStatusHint;
+
+            // Global hotkey to summon the assistant prompt from any desktop app
+            var hotkeys = _serviceProvider!.GetRequiredService<Win32GlobalHotkeyService>();
+            hotkeys.Pressed += () => Dispatcher.UIThread.Post(() =>
+            {
+                if (history.IsVisible)
+                {
+                    history.Hide();
+                }
+
+                if (assistant.IsUsable)
+                {
+                    input.Toggle();
+                }
+                else
+                {
+                    setup.ShowSetup();
+                }
+            });
+            hotkeys.Start(appPrefs.Current.GlobalHotkey);
+
+            // Pomodoro & natural-language reminders with celebratory jump + water bubbles
+            var reminders = _serviceProvider!.GetRequiredService<ReminderPomodoroService>();
+            drawer.PomodoroMessage += msg => bubble.Show(new AssistantAnswer(true, msg, "pomodoro", LinkWasVerified: true));
+            reminders.AlertFired += (msg, _) => Dispatcher.UIThread.Post(() =>
+            {
+                if (!mainWindow.IsInHouse && petContext.Body.IsGrounded)
+                {
+                    petContext.Particles.EmitSplashBurst(0, -14, 10);
+                    for (var i = 0; i < 6; i++)
+                    {
+                        petContext.Particles.EmitBubble((i - 2.5) * 6, -20);
+                    }
+                    _serviceProvider!.GetRequiredService<PetStateMachine>().ForceTransition(
+                        PetStateId.Jumping,
+                        new StateParameters { Direction = petContext.Body.FacingDirection });
+                }
+
+                bubble.Show(new AssistantAnswer(true, msg, "pomodoro", LinkWasVerified: true));
+            });
+
+            // Warm up TLS/HTTP2 to the active AI provider silently in the background.
+            _ = assistant.WarmUpAsync(CancellationToken.None);
 
             drawer.HistoryRequested += () =>
             {
@@ -238,6 +324,17 @@ public partial class App : Application
         gestureWatcher.LeftButtonPressed += (x, y) =>
             Dispatcher.UIThread.Post(() => drawer.NotifyGlobalClick(x, y));
         gestureWatcher.Start();
+    }
+
+    private void SetupMusicVibe()
+    {
+        var media = _serviceProvider!.GetRequiredService<IMediaInfoService>();
+        var petContext = _serviceProvider!.GetRequiredService<PetContext>();
+        var appPrefs = _serviceProvider!.GetRequiredService<AppPrefsStore>();
+
+        petContext.IsMusicVibing = appPrefs.Current.MusicVibeEnabled && media.IsPlaying;
+        media.PlaybackStateChanged += isPlaying =>
+            Dispatcher.UIThread.Post(() => petContext.IsMusicVibing = appPrefs.Current.MusicVibeEnabled && isPlaying);
     }
 
     private void ConfigureServices(ServiceCollection services)
@@ -306,6 +403,10 @@ public partial class App : Application
 
         // Services / rendering
         services.AddSingleton<DisplayPrefsStore>();
+        services.AddSingleton<AppPrefsStore>();
+        services.AddSingleton<Win32GlobalHotkeyService>();
+        services.AddSingleton<ReminderPomodoroService>();
+        services.AddSingleton<IWindowsStartupService, WindowsStartupService>();
         services.AddSingleton<AvaloniaScreenBoundsProvider>();
         services.AddSingleton<IScreenBoundsProvider>(sp => sp.GetRequiredService<AvaloniaScreenBoundsProvider>());
         services.AddSingleton<PetEngineService>();

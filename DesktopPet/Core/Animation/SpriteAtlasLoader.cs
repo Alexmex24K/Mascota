@@ -4,7 +4,9 @@ using System.IO;
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using DesktopPet.Core.Configuration;
+using DesktopPet.Core.Rendering;
 using Microsoft.Extensions.Logging;
 
 namespace DesktopPet.Core.Animation;
@@ -90,20 +92,48 @@ public sealed class SpriteAtlas
 {
     private readonly byte[] _pixels;
     private readonly int _stride;
+    private readonly Bitmap _originalBitmap;
+    private Bitmap? _remappedBitmap;
 
-    public Bitmap Bitmap { get; }
+    public Bitmap Bitmap => _remappedBitmap ?? _originalBitmap;
     public IReadOnlyDictionary<string, AnimationClip> Clips { get; }
     public int FrameWidth { get; }
     public int FrameHeight { get; }
 
     public SpriteAtlas(Bitmap bitmap, IReadOnlyDictionary<string, AnimationClip> clips, int frameWidth, int frameHeight, byte[] pixels, int stride)
     {
-        Bitmap = bitmap;
+        _originalBitmap = bitmap;
         Clips = clips;
         FrameWidth = frameWidth;
         FrameHeight = frameHeight;
         _pixels = pixels;
         _stride = stride;
+    }
+
+    /// <summary>
+    /// Remaps the 5 native octopus colors in-place into a crisp WriteableBitmap for the selected
+    /// theme palette while keeping the original atlas pixels lossless for future switches.
+    /// </summary>
+    public void ApplyPalette(PetThemePalette palette)
+    {
+        var previous = _remappedBitmap;
+        if (string.Equals(palette.Id, PetThemePalette.Classic.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            _remappedBitmap = null;
+            previous?.Dispose();
+            return;
+        }
+
+        var remapped = PetThemePalette.RemapBgraPixels(_pixels, palette);
+        var size = _originalBitmap.PixelSize;
+        var wb = new WriteableBitmap(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Unpremul);
+        using (var fb = wb.Lock())
+        {
+            Marshal.Copy(remapped, 0, fb.Address, remapped.Length);
+        }
+
+        _remappedBitmap = wb;
+        previous?.Dispose();
     }
 
     public AnimationClip GetClip(string name)

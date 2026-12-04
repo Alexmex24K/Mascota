@@ -1,5 +1,7 @@
 using System;
 using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -31,6 +33,7 @@ public partial class AssistantBubbleWindow : Window
         Hidden,
         Emerging,
         Thinking,
+        Streaming,
         Showing,
         Retracting,
     }
@@ -45,6 +48,7 @@ public partial class AssistantBubbleWindow : Window
 
     private readonly PetEngineService _engine;
     private readonly BubbleCoordinator _bubbles;
+    private readonly AssistantService _assistant;
     private readonly PetSettings _settings;
     private readonly ILogger<AssistantBubbleWindow> _logger;
     private readonly AssistantBubbleCanvas _canvas = new();
@@ -55,6 +59,7 @@ public partial class AssistantBubbleWindow : Window
     private BubbleState _state = BubbleState.Hidden;
     private double _elapsed;
     private bool _targetIsThinking;
+    private bool _targetIsStreaming;
     private double _emergeStartScale;
     private double _emergeDuration = EmergeSeconds;
 
@@ -70,14 +75,26 @@ public partial class AssistantBubbleWindow : Window
     /// <summary>Where the link line currently leads, or null when this answer carries no link.</summary>
     private string? _linkUrl;
 
+    /// <summary>Full text currently shown in the bubble, copied verbatim when the user clicks Copiar.</summary>
+    private string _currentBody = string.Empty;
+
+    private AssistantAnswer? _currentAnswer;
+    private CancellationTokenSource? _linkValidationCts;
+    private DateTime _lastStreamRenderUtc = DateTime.MinValue;
+
+    /// <summary>Raised when the user clicks "Seguir >" on the bubble to continue the conversation.</summary>
+    public event Action? FollowUpRequested;
+
     public AssistantBubbleWindow(
         PetEngineService engine,
         BubbleCoordinator bubbles,
+        AssistantService assistant,
         IConfigurationService config,
         ILogger<AssistantBubbleWindow> logger)
     {
         _engine = engine;
         _bubbles = bubbles;
+        _assistant = assistant;
         _settings = config.Settings;
         _logger = logger;
 
@@ -88,11 +105,10 @@ public partial class AssistantBubbleWindow : Window
 
         PointerPressed += (_, e) => OnPressed(e);
 
-        // No average is right for every reader, so resting the pointer on the bubble stops the
-        // clock outright. Were these never to fire on this backend, the countdown simply runs as
-        // estimated — which is the behaviour being asked for anyway, so the fallback is harmless.
         PointerEntered += (_, _) => _hovered = true;
         PointerExited += (_, _) => _hovered = false;
+
+        PixelArtFrame.PaletteChanged += _ => _canvas.InvalidateVisual();
 
         Opened += OnOpened;
     }
@@ -121,6 +137,9 @@ public partial class AssistantBubbleWindow : Window
     /// </summary>
     public void ShowThinking()
     {
+        _linkValidationCts?.Cancel();
+        _linkValidationCts = null;
+
         if (_state == BubbleState.Thinking || (_state == BubbleState.Emerging && _targetIsThinking))
         {
             _bubbles.BeginAssistant();
@@ -128,9 +147,12 @@ public partial class AssistantBubbleWindow : Window
         }
 
         _linkUrl = null;
+        _currentBody = string.Empty;
+        _currentAnswer = null;
         _shownFor = 0;
         _hovered = false;
         _targetIsThinking = true;
+        _targetIsStreaming = false;
 
         _canvas.SetThinking();
         Width = AssistantBubbleCanvas.ThinkingWidth;
@@ -154,10 +176,76 @@ public partial class AssistantBubbleWindow : Window
         _logger.LogDebug("Showing assistant thinking indicator");
     }
 
-    /// <summary>Retracts the bubble only if it is currently showing the thinking indicator.</summary>
+    /// <summary>
+    /// Renders live SSE response tokens as soon as the first visible word arrives, expanding the
+    /// thinking indicator smoothly into the answer bubble without waiting for completion.
+    /// </summary>
+    public void ShowStreaming(string partialText, string providerName)
+    {
+        if (string.IsNullOrWhiteSpace(partialText))
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        var alreadyStreaming = _state == BubbleState.Streaming || (_state == BubbleState.Emerging && _targetIsStreaming);
+        if (alreadyStreaming && (now - _lastStreamRenderUtc).TotalMilliseconds < 40)
+        {
+            return;
+        }
+
+        _lastStreamRenderUtc = now;
+        var fromThinking = _state == BubbleState.Thinking || (_state == BubbleState.Emerging && _targetIsThinking);
+
+        var ceiling = (Screens.Primary ?? Screens.All[0]).Bounds.Height * MaxHeightFraction;
+        var footer = $"vía {providerName} · escribiendo…";
+        var display = partialText.TrimEnd() + "▌";
+        var wanted = AssistantBubbleCanvas.MeasureHeight(display, footer, string.Empty, showActions: false);
+        if (wanted > ceiling)
+        {
+            display = AssistantBubbleCanvas.TrimToFit(
+                display,
+                AssistantBubbleCanvas.BodyHeightBudget(ceiling, footer, string.Empty, showActions: false));
+            wanted = AssistantBubbleCanvas.MeasureHeight(display, footer, string.Empty, showActions: false);
+        }
+
+        _linkUrl = null;
+        _currentBody = partialText;
+        _targetIsThinking = false;
+        _targetIsStreaming = true;
+        _canvas.SetAnswer(display, footer, isError: false, linkLabel: string.Empty, showActions: false);
+        Width = AssistantBubbleCanvas.BubbleWidth;
+        var targetH = Math.Min(wanted, ceiling);
+        if (Math.Abs(Height - targetH) > 1.0)
+        {
+            Height = targetH;
+        }
+
+        if (!alreadyStreaming)
+        {
+            _state = BubbleState.Emerging;
+            _elapsed = 0;
+            _emergeStartScale = fromThinking ? EmergeFromThinkingStartScale : 0;
+            _emergeDuration = fromThinking ? EmergeFromThinkingSeconds : EmergeSeconds;
+            _canvas.Scale = _emergeStartScale;
+        }
+
+        if (_hwnd != IntPtr.Zero)
+        {
+            Win32WindowInterop.SetClickThrough(_hwnd, true);
+        }
+
+        EnsureTimerRunning();
+        Reposition();
+        _bubbles.BeginAssistant();
+        _canvas.InvalidateVisual();
+    }
+
+    /// <summary>Retracts the bubble only if it is currently showing the thinking or streaming indicator.</summary>
     public void DismissThinking()
     {
-        if (_state == BubbleState.Thinking || (_state == BubbleState.Emerging && _targetIsThinking))
+        if (_state is BubbleState.Thinking or BubbleState.Streaming ||
+            (_state == BubbleState.Emerging && (_targetIsThinking || _targetIsStreaming)))
         {
             Dismiss();
         }
@@ -165,33 +253,33 @@ public partial class AssistantBubbleWindow : Window
 
     public void Show(AssistantAnswer answer)
     {
+        _linkValidationCts?.Cancel();
+        _linkValidationCts = null;
+
         var assistant = _settings.Assistant;
         var fromThinking = _state == BubbleState.Thinking || (_state == BubbleState.Emerging && _targetIsThinking);
+        var fromStreaming = _state == BubbleState.Streaming || (_state == BubbleState.Emerging && _targetIsStreaming);
 
-        // Only a real reply can carry a source. When AssistantService already extracted and
-        // reachability-checked the link, reuse that result rather than re-extracting an unverified
-        // URL on the UI thread.
+        // Only a real reply can carry a source. When PendingLink is set, we show the bubble
+        // immediately (0 ms delay) and attach the verified link asynchronously in the background.
         var (body, link) = answer.Ok
-            ? (answer.LinkWasVerified
+            ? (answer.LinkWasVerified || answer.PendingLink is not null
                 ? (answer.Text, answer.VerifiedLink)
                 : AnswerLinks.Extract(answer.Text))
             : (answer.Text, null);
 
         if (body.Length == 0)
         {
-            // The whole reply was a bare URL; keep it visible rather than showing an empty frame.
             body = answer.Text.Trim();
         }
 
+        var showActions = answer.Ok;
         var ceiling = (Screens.Primary ?? Screens.All[0]).Bounds.Height * MaxHeightFraction;
         var footer = BuildFooter(answer, link is not null);
-        var wanted = AssistantBubbleCanvas.MeasureHeight(body, footer, link?.Label ?? string.Empty);
+        var wanted = AssistantBubbleCanvas.MeasureHeight(body, footer, link?.Label ?? string.Empty, showActions);
 
         if (wanted > ceiling)
         {
-            // Too long for the frame. It used to be drawn past the edge and quietly lost; now it
-            // is cut to what fits, and cutting is only acceptable if the rest is still reachable —
-            // so an answer that cited nothing gets a search for the question that prompted it.
             link ??= AnswerLinks.SearchFor(
                 answer.Question.Length > 0 ? answer.Question : body,
                 assistant.SearchUrlTemplate);
@@ -199,15 +287,18 @@ public partial class AssistantBubbleWindow : Window
             footer = BuildFooter(answer, true);
             body = AssistantBubbleCanvas.TrimToFit(
                 body,
-                AssistantBubbleCanvas.BodyHeightBudget(ceiling, footer, link.Label));
+                AssistantBubbleCanvas.BodyHeightBudget(ceiling, footer, link.Label, showActions));
 
-            wanted = AssistantBubbleCanvas.MeasureHeight(body, footer, link.Label);
+            wanted = AssistantBubbleCanvas.MeasureHeight(body, footer, link.Label, showActions);
             _logger.LogDebug("Answer trimmed to {Chars} characters; offering {Url}", body.Length, link.Url);
         }
 
         _linkUrl = link?.Url;
+        _currentBody = body;
+        _currentAnswer = answer;
         _targetIsThinking = false;
-        _canvas.SetAnswer(body, footer, !answer.Ok, link?.Label ?? string.Empty);
+        _targetIsStreaming = false;
+        _canvas.SetAnswer(body, footer, !answer.Ok, link?.Label ?? string.Empty, showActions);
         Width = AssistantBubbleCanvas.BubbleWidth;
         Height = Math.Min(wanted, ceiling);
 
@@ -216,29 +307,94 @@ public partial class AssistantBubbleWindow : Window
         _shownFor = 0;
         _hovered = false;
 
-        _state = BubbleState.Emerging;
-        _elapsed = 0;
-        _emergeStartScale = fromThinking ? EmergeFromThinkingStartScale : 0;
-        _emergeDuration = fromThinking ? EmergeFromThinkingSeconds : EmergeSeconds;
-        _canvas.Scale = _emergeStartScale;
+        if (fromStreaming)
+        {
+            // Already open at full scale from live streaming — transition directly to Showing without popping again.
+            _state = BubbleState.Showing;
+            _canvas.Scale = 1;
+        }
+        else
+        {
+            _state = BubbleState.Emerging;
+            _elapsed = 0;
+            _emergeStartScale = fromThinking ? EmergeFromThinkingStartScale : 0;
+            _emergeDuration = fromThinking ? EmergeFromThinkingSeconds : EmergeSeconds;
+            _canvas.Scale = _emergeStartScale;
+        }
 
         if (_hwnd != IntPtr.Zero)
         {
-            // Clickable so it can be dismissed; the pet itself stays reachable around it.
             Win32WindowInterop.SetClickThrough(_hwnd, false);
         }
 
         EnsureTimerRunning();
         Reposition();
-
-        // Stand still while the answer is up, and ask the music bubble to step aside if it is
-        // currently occupying the anchor above the pet.
         _bubbles.BeginAssistant();
+        _canvas.InvalidateVisual();
+
+        // Validate any cited URL in the background so it never delays displaying the text.
+        if (answer.Ok && link is null && answer.PendingLink is { } pending)
+        {
+            var linkCts = new CancellationTokenSource();
+            _linkValidationCts = linkCts;
+            _ = ResolvePendingLinkAsync(answer, pending, body, linkCts);
+        }
 
         _logger.LogDebug(
             "Showing an answer of {Chars} characters for {Hold:F1}s",
             body.Length,
             _holdSeconds);
+    }
+
+    private async Task ResolvePendingLinkAsync(
+        AssistantAnswer answer,
+        AnswerLink pending,
+        string displayedBody,
+        CancellationTokenSource cts)
+    {
+        try
+        {
+            var resolved = await _assistant.ValidateLinkAsync(pending, answer.Question, cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(_currentAnswer, answer))
+            {
+                return;
+            }
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (cts.IsCancellationRequested || !ReferenceEquals(_currentAnswer, answer) || _state is BubbleState.Hidden or BubbleState.Retracting)
+                {
+                    return;
+                }
+
+                var ceiling = (Screens.Primary ?? Screens.All[0]).Bounds.Height * MaxHeightFraction;
+                var footer = BuildFooter(answer, hasLink: true);
+                var body = displayedBody;
+                var wanted = AssistantBubbleCanvas.MeasureHeight(body, footer, resolved.Label, showActions: true);
+                if (wanted > ceiling)
+                {
+                    body = AssistantBubbleCanvas.TrimToFit(
+                        body,
+                        AssistantBubbleCanvas.BodyHeightBudget(ceiling, footer, resolved.Label, showActions: true));
+                    wanted = AssistantBubbleCanvas.MeasureHeight(body, footer, resolved.Label, showActions: true);
+                }
+
+                _linkUrl = resolved.Url;
+                _holdSeconds += _settings.Assistant.ReadingLinkBonusSeconds;
+                _canvas.SetAnswer(body, footer, isError: false, linkLabel: resolved.Label, showActions: true);
+                Height = Math.Min(wanted, ceiling);
+                Reposition();
+                _canvas.InvalidateVisual();
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            // Bubble dismissed or replaced by another answer.
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Background link validation failed");
+        }
     }
 
     private void EnsureTimerRunning()
@@ -261,18 +417,14 @@ public partial class AssistantBubbleWindow : Window
             return "clic para cerrar";
         }
 
-        // Spelled out only when it is needed: with a link on screen, "clic para cerrar" alone
-        // would suggest that clicking the link closes the bubble too.
+        var provider = string.IsNullOrWhiteSpace(answer.ProviderName) ? "pulpo" : answer.ProviderName;
+        var timing = answer.ElapsedSeconds >= 0.05 ? $" ({answer.ElapsedSeconds:0.0}s)" : string.Empty;
+
         return hasLink
-            ? $"vía {answer.ProviderName} · el enlace abre el navegador · clic para cerrar"
-            : $"vía {answer.ProviderName} · clic para cerrar";
+            ? $"vía {provider}{timing} · enlace abre navegador · clic para cerrar"
+            : $"vía {provider}{timing} · clic para cerrar";
     }
 
-    /// <summary>
-    /// A click on the link line opens it; anywhere else closes the bubble. Opening also closes it,
-    /// since the browser is about to take the foreground and leaving the bubble behind it is just
-    /// litter.
-    /// </summary>
     private void OnPressed(PointerPressedEventArgs e)
     {
         if (_state != BubbleState.Showing)
@@ -280,12 +432,46 @@ public partial class AssistantBubbleWindow : Window
             return;
         }
 
-        if (_linkUrl is not null && _canvas.LinkRect.Contains(e.GetPosition(this)))
+        var pt = e.GetPosition(this);
+
+        if (_canvas.CopyRect != default && _canvas.CopyRect.Contains(pt))
+        {
+            _ = CopyAnswerToClipboardAsync();
+            return;
+        }
+
+        if (_canvas.FollowUpRect != default && _canvas.FollowUpRect.Contains(pt))
+        {
+            Dismiss();
+            FollowUpRequested?.Invoke();
+            return;
+        }
+
+        if (_linkUrl is not null && _canvas.LinkRect.Contains(pt))
         {
             OpenLink(_linkUrl);
         }
 
         Dismiss();
+    }
+
+    private async Task CopyAnswerToClipboardAsync()
+    {
+        try
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is not null && _currentBody.Length > 0)
+            {
+                await clipboard.SetTextAsync(_currentBody);
+                _canvas.SetCopiedFeedback(true);
+                // Keep bubble open briefly so the user sees the confirmation.
+                _shownFor = Math.Min(_shownFor, Math.Max(0, _holdSeconds - 2.5));
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Could not copy answer to clipboard");
+        }
     }
 
     /// <summary>
@@ -307,6 +493,9 @@ public partial class AssistantBubbleWindow : Window
 
     public void Dismiss()
     {
+        _linkValidationCts?.Cancel();
+        _linkValidationCts = null;
+
         if (_state is BubbleState.Hidden or BubbleState.Retracting)
         {
             return;
@@ -384,12 +573,14 @@ public partial class AssistantBubbleWindow : Window
                     {
                         _state = BubbleState.Thinking;
                     }
+                    else if (_targetIsStreaming)
+                    {
+                        _state = BubbleState.Streaming;
+                    }
                     else
                     {
                         _state = BubbleState.Showing;
 
-                        // Logged once per answer, after the first layout — the strip's position is not
-                        // known until the prose above it has actually been measured.
                         if (_linkUrl is not null)
                         {
                             _logger.LogDebug("Link strip at {Rect} leads to {Url}", _canvas.LinkRect, _linkUrl);
@@ -404,6 +595,12 @@ public partial class AssistantBubbleWindow : Window
             {
                 _canvas.Scale = 1;
                 _canvas.ThinkingTime += dt;
+                break;
+            }
+
+            case BubbleState.Streaming:
+            {
+                _canvas.Scale = 1;
                 break;
             }
 

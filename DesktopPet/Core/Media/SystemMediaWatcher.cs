@@ -52,6 +52,9 @@ public sealed class SystemMediaWatcher : IMediaInfoService
 
     public event Action<MediaTrackInfo>? TrackChanged;
     public event Action<MediaTrackInfo>? ArtArrived;
+    public event Action<bool>? PlaybackStateChanged;
+
+    public bool IsPlaying => _lastStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
 
     public SystemMediaWatcher(AlbumArtLookup artLookup, ILogger<SystemMediaWatcher> logger)
     {
@@ -90,13 +93,39 @@ public sealed class SystemMediaWatcher : IMediaInfoService
         }
 
         _currentSession = session;
-        _lastStatus = GlobalSystemMediaTransportControlsSessionPlaybackStatus.Closed;
+        SetPlaybackStatus(session is null
+            ? GlobalSystemMediaTransportControlsSessionPlaybackStatus.Closed
+            : ReadPlaybackStatus(session));
 
         if (_currentSession is not null)
         {
             _currentSession.MediaPropertiesChanged += OnMediaPropertiesChanged;
             _currentSession.PlaybackInfoChanged += OnPlaybackInfoChanged;
             _ = RefreshAsync(_currentSession);
+        }
+    }
+
+    private GlobalSystemMediaTransportControlsSessionPlaybackStatus ReadPlaybackStatus(GlobalSystemMediaTransportControlsSession session)
+    {
+        try
+        {
+            return session.GetPlaybackInfo()?.PlaybackStatus
+                ?? GlobalSystemMediaTransportControlsSessionPlaybackStatus.Closed;
+        }
+        catch
+        {
+            return GlobalSystemMediaTransportControlsSessionPlaybackStatus.Closed;
+        }
+    }
+
+    private void SetPlaybackStatus(GlobalSystemMediaTransportControlsSessionPlaybackStatus status)
+    {
+        var wasPlaying = _lastStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+        var nowPlaying = status == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+        _lastStatus = status;
+        if (wasPlaying != nowPlaying)
+        {
+            PlaybackStateChanged?.Invoke(nowPlaying);
         }
     }
 
@@ -129,7 +158,7 @@ public sealed class SystemMediaWatcher : IMediaInfoService
         var startedPlaying = status == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing
             && _lastStatus != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
 
-        _lastStatus = status;
+        SetPlaybackStatus(status);
 
         if (startedPlaying)
         {

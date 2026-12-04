@@ -2,6 +2,7 @@ using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using DesktopPet.Core.Rendering;
 
 namespace DesktopPet.UI;
 
@@ -34,15 +35,46 @@ public static class PixelArtFrame
     /// <summary>Total fixed vertical chrome for speech bubbles (18 screen pixels).</summary>
     public const double FixedBubbleChromeHeight = TopChromeHeight + BottomBubbleChromeHeight;
 
-    // Locked 8-color master palette (octopus native + 3 cool-shifted UI surfaces)
-    public static readonly IBrush OutlineBrush = new SolidColorBrush(Color.FromRgb(0x17, 0x13, 0x24));
-    public static readonly IBrush InkBrush = new SolidColorBrush(Color.FromRgb(0x2F, 0x2F, 0x2E));
-    public static readonly IBrush BodyBrush = new SolidColorBrush(Color.FromRgb(0x24, 0x1C, 0x38));
-    public static readonly IBrush ElevatedBrush = new SolidColorBrush(Color.FromRgb(0x35, 0x28, 0x52));
-    public static readonly IBrush ShadowPurpleBrush = new SolidColorBrush(Color.FromRgb(0x76, 0x46, 0x8E));
-    public static readonly IBrush PurpleBrush = new SolidColorBrush(Color.FromRgb(0x8E, 0x57, 0xAA));
-    public static readonly IBrush IceBlueBrush = new SolidColorBrush(Color.FromRgb(0xCD, 0xE1, 0xFF));
-    public static readonly IBrush LightTextBrush = new SolidColorBrush(Color.FromRgb(0xF1, 0xF0, 0xFD));
+    // Locked 8-color master palette — mutable SolidColorBrush instances so switching skins in
+    // Settings repaints every canvas, bubble, and XAML resource live without reallocating brushes.
+    public static readonly SolidColorBrush OutlineBrush = new(PetThemePalette.Classic.Outline);
+    public static readonly SolidColorBrush InkBrush = new(PetThemePalette.Classic.Ink);
+    public static readonly SolidColorBrush BodyBrush = new(PetThemePalette.Classic.Body);
+    public static readonly SolidColorBrush ElevatedBrush = new(PetThemePalette.Classic.Elevated);
+    public static readonly SolidColorBrush ShadowPurpleBrush = new(PetThemePalette.Classic.Shadow);
+    public static readonly SolidColorBrush PurpleBrush = new(PetThemePalette.Classic.Main);
+    public static readonly SolidColorBrush IceBlueBrush = new(PetThemePalette.Classic.Accent);
+    public static readonly SolidColorBrush LightTextBrush = new(PetThemePalette.Classic.Light);
+
+    public static PetThemePalette CurrentPalette { get; private set; } = PetThemePalette.Classic;
+
+    public static event Action<PetThemePalette>? PaletteChanged;
+
+    public static void ApplyPalette(PetThemePalette palette)
+    {
+        CurrentPalette = palette;
+        OutlineBrush.Color = palette.Outline;
+        InkBrush.Color = palette.Ink;
+        BodyBrush.Color = palette.Body;
+        ElevatedBrush.Color = palette.Elevated;
+        ShadowPurpleBrush.Color = palette.Shadow;
+        PurpleBrush.Color = palette.Main;
+        IceBlueBrush.Color = palette.Accent;
+        LightTextBrush.Color = palette.Light;
+
+        if (Application.Current is { } app)
+        {
+            app.Resources["ThemeOutline"] = OutlineBrush;
+            app.Resources["ThemeBody"] = BodyBrush;
+            app.Resources["ThemeElevated"] = ElevatedBrush;
+            app.Resources["ThemeShadow"] = ShadowPurpleBrush;
+            app.Resources["ThemeMain"] = PurpleBrush;
+            app.Resources["ThemeAccent"] = IceBlueBrush;
+            app.Resources["ThemeLight"] = LightTextBrush;
+        }
+
+        PaletteChanged?.Invoke(palette);
+    }
 
     /// <summary>
     /// Draws a crisp pixel-art panel with 1-art-pixel stepped corners, top-left directional bevel
@@ -215,6 +247,20 @@ public static class PixelArtFrame
 public sealed class PixelPanelCanvas : Control
 {
     public bool DockedTop { get; set; }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        PixelArtFrame.PaletteChanged += OnPaletteChanged;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        PixelArtFrame.PaletteChanged -= OnPaletteChanged;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void OnPaletteChanged(PetThemePalette _) => InvalidateVisual();
 
     public override void Render(DrawingContext context)
     {

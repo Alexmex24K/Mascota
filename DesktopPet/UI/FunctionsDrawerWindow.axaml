@@ -11,10 +11,9 @@
         Topmost="True"
         WindowStartupLocation="Manual"
         SizeToContent="Manual"
-        Width="212"
+        Width="260"
         Height="52">
     <Window.Styles>
-        <!-- Strip Avalonia's grey rounded Fluent flyout presenter so only our 2px pixel-art panel renders. -->
         <Style Selector="FlyoutPresenter">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
@@ -29,8 +28,8 @@
             <Setter Property="Width" Value="40" />
             <Setter Property="Height" Value="40" />
             <Setter Property="Margin" Value="0,4,0,0" />
-            <Setter Property="Background" Value="#171324" />
-            <Setter Property="BorderBrush" Value="#352852" />
+            <Setter Property="Background" Value="{DynamicResource ThemeOutline}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeElevated}" />
             <Setter Property="BorderThickness" Value="2" />
             <Setter Property="CornerRadius" Value="0" />
             <Setter Property="Padding" Value="2" />
@@ -38,23 +37,22 @@
             <Setter Property="VerticalAlignment" Value="Top" />
         </Style>
         <Style Selector="Button.slot:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#352852" />
-            <Setter Property="BorderBrush" Value="#CDE1FF" />
+            <Setter Property="Background" Value="{DynamicResource ThemeElevated}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccent}" />
         </Style>
         <Style Selector="Button.slot:pressed /template/ ContentPresenter">
-            <Setter Property="Background" Value="#76468E" />
-            <Setter Property="BorderBrush" Value="#F1F0FD" />
+            <Setter Property="Background" Value="{DynamicResource ThemeShadow}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeLight}" />
         </Style>
 
-        <!-- RPG pixel-art menu rows inside the House flyout -->
         <Style Selector="Button.menu">
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="FontFamily" Value="Consolas" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Background" Value="#241C38" />
-            <Setter Property="Foreground" Value="#F1F0FD" />
+            <Setter Property="Background" Value="{DynamicResource ThemeBody}" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeLight}" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="4,0,0,0" />
             <Setter Property="CornerRadius" Value="0" />
@@ -62,29 +60,29 @@
             <Setter Property="Cursor" Value="Hand" />
         </Style>
         <Style Selector="Button.menu:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#352852" />
-            <Setter Property="BorderBrush" Value="#CDE1FF" />
-            <Setter Property="TextBlock.Foreground" Value="#CDE1FF" />
+            <Setter Property="Background" Value="{DynamicResource ThemeElevated}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccent}" />
+            <Setter Property="TextBlock.Foreground" Value="{DynamicResource ThemeAccent}" />
         </Style>
         <Style Selector="Button.menu:pressed /template/ ContentPresenter">
-            <Setter Property="Background" Value="#76468E" />
+            <Setter Property="Background" Value="{DynamicResource ThemeShadow}" />
         </Style>
 
         <Style Selector="Button.pixelCta">
             <Setter Property="FontFamily" Value="Consolas" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Background" Value="#8E57AA" />
-            <Setter Property="Foreground" Value="#F1F0FD" />
-            <Setter Property="BorderBrush" Value="#171324" />
+            <Setter Property="Background" Value="{DynamicResource ThemeMain}" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeLight}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeOutline}" />
             <Setter Property="BorderThickness" Value="2" />
             <Setter Property="CornerRadius" Value="0" />
             <Setter Property="Padding" Value="8,4" />
             <Setter Property="Cursor" Value="Hand" />
         </Style>
         <Style Selector="Button.pixelCta:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#76468E" />
-            <Setter Property="BorderBrush" Value="#CDE1FF" />
+            <Setter Property="Background" Value="{DynamicResource ThemeShadow}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccent}" />
         </Style>
     </Window.Styles>
 
@@ -100,24 +98,24 @@
                             <StackPanel Margin="8" Spacing="2">
                                 <TextBlock Text="CASA DEL PULPO"
                                            FontFamily="Consolas" FontSize="10" FontWeight="Bold"
-                                           Foreground="#CDE1FF"
+                                           Foreground="{DynamicResource ThemeAccent}"
                                            Margin="8,2,8,4" />
-                                <Rectangle Height="2" Fill="#352852" Margin="4,0,4,4" />
+                                <Rectangle Height="2" Fill="{DynamicResource ThemeElevated}" Margin="4,0,4,4" />
 
                                 <StackPanel Name="SendAwayPanel" Spacing="2">
                                     <Button Name="Preset1Button" Classes="menu" Content="30 min" />
                                     <Button Name="Preset2Button" Classes="menu" Content="2 h" />
                                     <Button Name="CustomButton" Classes="menu" Content="Personalizado..." />
                                     <StackPanel Name="CustomInputPanel" Orientation="Horizontal" IsVisible="False"
-                                                Background="#171324" Spacing="6" Margin="4,4">
+                                                Background="{DynamicResource ThemeOutline}" Spacing="6" Margin="4,4">
                                         <NumericUpDown Name="CustomMinutesInput" Width="108" Minimum="1" Maximum="1440" Value="15"
                                                        FormatString="0" ShowButtonSpinner="True"
                                                        FontFamily="Consolas" FontSize="12"
-                                                       Background="#171324" Foreground="#F1F0FD"
-                                                       BorderBrush="#76468E" BorderThickness="2" CornerRadius="0" />
+                                                       Background="{DynamicResource ThemeOutline}" Foreground="{DynamicResource ThemeLight}"
+                                                       BorderBrush="{DynamicResource ThemeShadow}" BorderThickness="2" CornerRadius="0" />
                                         <Button Name="CustomConfirmButton" Classes="pixelCta" Content="OK" />
                                     </StackPanel>
-                                    <Rectangle Height="2" Fill="#352852" Margin="4,4" />
+                                    <Rectangle Height="2" Fill="{DynamicResource ThemeElevated}" Margin="4,4" />
                                     <Button Name="IndefiniteButton" Classes="menu" Content="Hasta que la saques" />
                                 </StackPanel>
 
@@ -132,11 +130,38 @@
                 <Image Name="chat_iconImage" Width="32" Height="32" RenderOptions.BitmapInterpolationMode="None" />
             </Button>
 
+            <Button Name="PomodoroButton" Classes="slot" ToolTip.Tip="Pomodoro y recordatorios">
+                <Image Name="pomodoro_iconImage" Width="32" Height="32" RenderOptions.BitmapInterpolationMode="None" />
+                <Button.Flyout>
+                    <Flyout Placement="Bottom" VerticalOffset="4" ShowMode="Transient">
+                        <Panel Width="212">
+                            <ui:PixelPanelCanvas />
+                            <StackPanel Margin="8" Spacing="2">
+                                <TextBlock Text="POMODORO DEL PULPO"
+                                           FontFamily="Consolas" FontSize="10" FontWeight="Bold"
+                                           Foreground="{DynamicResource ThemeAccent}"
+                                           Margin="8,2,8,4" />
+                                <Rectangle Height="2" Fill="{DynamicResource ThemeElevated}" Margin="4,0,4,4" />
+                                <TextBlock Name="PomodoroStatusLabel"
+                                           FontFamily="Consolas" FontSize="11"
+                                           Foreground="{DynamicResource ThemeLight}"
+                                           TextWrapping="Wrap"
+                                           Margin="8,2,8,4"
+                                           Text="Sin temporizador activo" />
+                                <Button Name="StartWorkButton" Classes="menu" Content="Enfoque (25 min)" />
+                                <Button Name="StartBreakButton" Classes="menu" Content="Descanso (5 min)" />
+                                <Button Name="CancelPomodoroButton" Classes="menu" Content="Cancelar Pomodoro" IsVisible="False" />
+                            </StackPanel>
+                        </Panel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+
             <Button Name="HistoryButton" Classes="slot" ToolTip.Tip="Ver respuestas anteriores">
                 <Image Name="history_iconImage" Width="32" Height="32" RenderOptions.BitmapInterpolationMode="None" />
             </Button>
 
-            <Button Name="SettingsButton" Classes="slot" ToolTip.Tip="Configurar token de IA">
+            <Button Name="SettingsButton" Classes="slot" ToolTip.Tip="Configuracion del pulpo y la IA">
                 <Image Name="settings_iconImage" Width="32" Height="32" RenderOptions.BitmapInterpolationMode="None" />
             </Button>
 

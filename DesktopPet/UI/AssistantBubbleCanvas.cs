@@ -16,6 +16,19 @@ public sealed class AssistantBubbleCanvas : Control
     public const double Inset = 16.0;
     public const double BubbleWidth = 390.0;
 
+    /// <summary>Compact WhatsApp-style thinking bubble dimensions locked to the 2px art grid (44x23 art px).</summary>
+    public const double ThinkingWidth = 88.0;
+    public const double ThinkingHeight = 46.0;
+
+    /// <summary>Full wave cycle for the three thinking dots (in seconds).</summary>
+    public const double ThinkingCycleSeconds = 1.05;
+
+    /// <summary>Phase stagger between consecutive dots so they bounce in a left-to-right wave.</summary>
+    public const double ThinkingDotStaggerSeconds = 0.18;
+
+    /// <summary>Duration of each individual dot's upward hop before returning to rest.</summary>
+    public const double ThinkingDotBounceSeconds = 0.42;
+
     private const double FontSize = 13.0;
     private const double FooterFontSize = 10.0;
     private const double LinkFontSize = 11.0;
@@ -36,6 +49,12 @@ public sealed class AssistantBubbleCanvas : Control
     /// <summary>Horizontal shift of the tail so it keeps pointing at the pet when clamped on-screen.</summary>
     public double TailOffsetX { get; set; }
 
+    /// <summary>Elapsed animation time (seconds) driving the three bouncing dots while thinking.</summary>
+    public double ThinkingTime { get; set; }
+
+    /// <summary>Whether the canvas is currently rendering the compact thinking indicator.</summary>
+    public bool IsThinking => _isThinking;
+
     /// <summary>Clickable hit area of the pixel-art link button, in window coordinates.</summary>
     public Rect LinkRect { get; private set; }
 
@@ -43,14 +62,54 @@ public sealed class AssistantBubbleCanvas : Control
     private string _footer = string.Empty;
     private string _linkLabel = string.Empty;
     private bool _isError;
+    private bool _isThinking;
+
+    public void SetThinking()
+    {
+        _isThinking = true;
+        ThinkingTime = 0;
+        _text = string.Empty;
+        _footer = string.Empty;
+        _linkLabel = string.Empty;
+        _isError = false;
+        LinkRect = default;
+    }
 
     public void SetAnswer(string text, string footer, bool isError, string linkLabel)
     {
+        _isThinking = false;
         _text = text;
         _footer = footer;
         _isError = isError;
         _linkLabel = linkLabel;
         LinkRect = default;
+    }
+
+    /// <summary>
+    /// Computes the discrete upward bounce (0..3 art pixels on the 2px grid) for one of the three
+    /// WhatsApp-style thinking dots at <paramref name="elapsedSeconds"/>.
+    /// </summary>
+    public static int ComputeThinkingDotLift(double elapsedSeconds, int dotIndex)
+    {
+        if (dotIndex < 0 || dotIndex > 2)
+        {
+            return 0;
+        }
+
+        var phase = elapsedSeconds % ThinkingCycleSeconds;
+        if (phase < 0)
+        {
+            phase += ThinkingCycleSeconds;
+        }
+
+        var local = phase - dotIndex * ThinkingDotStaggerSeconds;
+        if (local < 0 || local >= ThinkingDotBounceSeconds)
+        {
+            return 0;
+        }
+
+        var wave = Math.Sin((local / ThinkingDotBounceSeconds) * Math.PI);
+        return Math.Clamp((int)Math.Round(wave * 3.0), 0, 3);
     }
 
     public static double MeasureHeight(string text, string footer, string linkLabel)
@@ -150,7 +209,7 @@ public sealed class AssistantBubbleCanvas : Control
     {
         base.Render(context);
 
-        if (Scale <= 0.001 || _text.Length == 0)
+        if (Scale <= 0.001 || (!_isThinking && _text.Length == 0))
         {
             return;
         }
@@ -166,6 +225,13 @@ public sealed class AssistantBubbleCanvas : Control
         using (context.PushOpacity(Math.Clamp(Scale * 1.4, 0, 1)))
         {
             MusicBubbleCanvas.DrawFrameInto(context, bounds, TailOffsetX);
+
+            if (_isThinking)
+            {
+                LinkRect = default;
+                DrawThinkingDots(context, bounds);
+                return;
+            }
 
             var left = PixelArtFrame.BorderThickness + Inset;
             var top = MusicBubbleCanvas.GetTopBandHeightFor(bounds.Width) + Inset;
@@ -205,6 +271,61 @@ public sealed class AssistantBubbleCanvas : Control
                 var dividerY = y + FooterGap * 0.5;
                 PixelArtFrame.DrawPixelDivider(context, left, dividerY, ContentWidth);
                 context.DrawText(BuildFooter(_footer), new Point(left, dividerY + PixelArtFrame.Px + FooterGap * 0.5));
+            }
+        }
+    }
+
+    private void DrawThinkingDots(DrawingContext context, Rect bounds)
+    {
+        const double px = PixelArtFrame.Px;
+
+        // Three 4x4 art-pixel dots with 4 art-pixel horizontal gaps = 20 art pixels total width.
+        var startX = Math.Floor(((bounds.Width - px * 20) / 2.0) / px) * px;
+        var baseY = px * 8; // Resting baseline inside the 36px-tall box (y = 16..24; peak lift = 10..18).
+
+        using (context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased }))
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                var lift = ComputeThinkingDotLift(ThinkingTime, i);
+                var x = startX + i * px * 8;
+                var y = baseY - lift * px;
+
+                IBrush mainBrush;
+                IBrush coreBrush;
+                if (lift >= 3)
+                {
+                    mainBrush = PixelArtFrame.IceBlueBrush;
+                    coreBrush = PixelArtFrame.LightTextBrush;
+                }
+                else if (lift == 2)
+                {
+                    mainBrush = PixelArtFrame.PurpleBrush;
+                    coreBrush = PixelArtFrame.IceBlueBrush;
+                }
+                else if (lift == 1)
+                {
+                    mainBrush = PixelArtFrame.PurpleBrush;
+                    coreBrush = PixelArtFrame.PurpleBrush;
+                }
+                else
+                {
+                    mainBrush = PixelArtFrame.ShadowPurpleBrush;
+                    coreBrush = PixelArtFrame.PurpleBrush;
+                }
+
+                // Crisp 4x4 art-pixel rounded dot (2x4 + 4x2 without outer corners)
+                context.FillRectangle(mainBrush, new Rect(x + px, y, px * 2, px * 4));
+                context.FillRectangle(mainBrush, new Rect(x, y + px, px * 4, px * 2));
+
+                if (lift >= 2)
+                {
+                    context.FillRectangle(coreBrush, new Rect(x + px, y + px, px * 2, px * 2));
+                }
+                else
+                {
+                    context.FillRectangle(coreBrush, new Rect(x + px, y + px, px, px));
+                }
             }
         }
     }

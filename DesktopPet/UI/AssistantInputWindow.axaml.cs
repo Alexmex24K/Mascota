@@ -46,6 +46,12 @@ public partial class AssistantInputWindow : Window
     private IntPtr _hwnd;
     private CancellationTokenSource? _inFlight;
 
+    /// <summary>Raised immediately when a prompt is dispatched so the pet can show its thinking bubble.</summary>
+    public event Action? ThinkingStarted;
+
+    /// <summary>Raised if an in-flight request is cancelled without a replacement prompt taking over.</summary>
+    public event Action? ThinkingCancelled;
+
     /// <summary>Raised with the assistant's reply, so the bubble can show it above the pet.</summary>
     public event Action<AssistantAnswer>? Answered;
 
@@ -147,15 +153,35 @@ public partial class AssistantInputWindow : Window
 
         var forceScreen = _screenToggle.IsChecked == true;
         var willSeeScreen = forceScreen || ScreenVisionIntent.NeedsScreen(prompt);
-        SetBusy(true, willSeeScreen ? "Viendo la pantalla..." : "Pensando...");
+
+        // Clear and fold the prompt bar immediately so the desktop is unobstructed and the user's
+        // attention moves straight to the octopus showing its thinking bubble.
+        _promptBox.Text = string.Empty;
+        _screenToggle.IsChecked = false;
+        _statusText.Text = "Enter para enviar · Esc para cerrar";
+        Collapse();
+        ThinkingStarted?.Invoke();
 
         AssistantAnswer answer;
         try
         {
+            if (willSeeScreen)
+            {
+                // Let the 0.22s slide-up collapse finish before capturing the screen so the prompt
+                // bar itself does not appear in the screenshot sent to the model.
+                await Task.Delay(240, cts.Token);
+            }
+
             answer = await _assistant.AskAsync(prompt, cts.Token, includeScreen: forceScreen);
         }
         catch (OperationCanceledException)
         {
+            if (ReferenceEquals(_inFlight, cts))
+            {
+                _inFlight = null;
+                ThinkingCancelled?.Invoke();
+            }
+
             return;
         }
         catch (Exception ex)
@@ -168,8 +194,6 @@ public partial class AssistantInputWindow : Window
             if (ReferenceEquals(_inFlight, cts))
             {
                 _inFlight = null;
-                _screenToggle.IsChecked = false;
-                SetBusy(false, "Enter para enviar · Esc para cerrar");
             }
         }
 
@@ -178,17 +202,7 @@ public partial class AssistantInputWindow : Window
             return;
         }
 
-        _promptBox.Text = string.Empty;
         Answered?.Invoke(answer);
-        Collapse();
-    }
-
-    private void SetBusy(bool busy, string status)
-    {
-        _sendButton.IsEnabled = !busy;
-        _promptBox.IsEnabled = !busy;
-        _screenToggle.IsEnabled = !busy;
-        _statusText.Text = status;
     }
 
     private void AnimateTo(bool open)

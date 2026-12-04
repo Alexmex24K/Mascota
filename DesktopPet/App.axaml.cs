@@ -199,6 +199,8 @@ public partial class App : Application
                     setup.ShowSetup();
                 }
             };
+            input.ThinkingStarted += bubble.ShowThinking;
+            input.ThinkingCancelled += bubble.DismissThinking;
             input.Answered += bubble.Show;
 
             drawer.HistoryRequested += () =>

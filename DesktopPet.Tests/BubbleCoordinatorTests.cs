@@ -1,5 +1,6 @@
 using DesktopPet.Core.Behaviour;
 using DesktopPet.Services;
+using DesktopPet.UI;
 using Xunit;
 
 namespace DesktopPet.Tests;
@@ -71,5 +72,55 @@ public sealed class BubbleCoordinatorTests
 
         coordinator.EndMusic();
         Assert.Equal(0, behaviour.NetPauses);
+    }
+
+    [Fact]
+    public void BeginAssistant_ThinkingFollowedByAnswer_KeepsSingleBalancedPause()
+    {
+        var behaviour = new CountingBehaviour();
+        var coordinator = new BubbleCoordinator(behaviour);
+
+        // First claim for the compact thinking indicator
+        coordinator.BeginAssistant();
+        Assert.Equal(1, behaviour.PauseCalls);
+        Assert.Equal(1, behaviour.NetPauses);
+
+        // Second claim when the answer replaces the thinking indicator in the same window
+        coordinator.BeginAssistant();
+        Assert.Equal(1, behaviour.PauseCalls);
+        Assert.Equal(1, behaviour.NetPauses);
+        Assert.False(coordinator.TryBeginMusic());
+
+        // Single release when the answer finishes retracting
+        coordinator.EndAssistant();
+        Assert.Equal(1, behaviour.ResumeCalls);
+        Assert.Equal(0, behaviour.NetPauses);
+    }
+
+    [Fact]
+    public void ComputeThinkingDotLift_FollowsStaggeredWaveAndPause()
+    {
+        // Peak of dot 0 at 0.21s, dot 1 at 0.39s, dot 2 at 0.57s (cycle = 1.05s)
+        Assert.Equal(3, AssistantBubbleCanvas.ComputeThinkingDotLift(0.21, 0));
+        Assert.Equal(0, AssistantBubbleCanvas.ComputeThinkingDotLift(0.21, 2));
+
+        Assert.Equal(3, AssistantBubbleCanvas.ComputeThinkingDotLift(0.39, 1));
+
+        Assert.Equal(0, AssistantBubbleCanvas.ComputeThinkingDotLift(0.57, 0));
+        Assert.Equal(3, AssistantBubbleCanvas.ComputeThinkingDotLift(0.57, 2));
+
+        // Brief pause window at the end of the cycle: all dots at rest (0)
+        Assert.Equal(0, AssistantBubbleCanvas.ComputeThinkingDotLift(0.90, 0));
+        Assert.Equal(0, AssistantBubbleCanvas.ComputeThinkingDotLift(0.90, 1));
+        Assert.Equal(0, AssistantBubbleCanvas.ComputeThinkingDotLift(0.90, 2));
+
+        // Cyclic wrap matches first cycle
+        Assert.Equal(
+            AssistantBubbleCanvas.ComputeThinkingDotLift(0.39, 1),
+            AssistantBubbleCanvas.ComputeThinkingDotLift(0.39 + AssistantBubbleCanvas.ThinkingCycleSeconds, 1));
+
+        // Out-of-range index returns 0 safely
+        Assert.Equal(0, AssistantBubbleCanvas.ComputeThinkingDotLift(0.21, -1));
+        Assert.Equal(0, AssistantBubbleCanvas.ComputeThinkingDotLift(0.21, 3));
     }
 }

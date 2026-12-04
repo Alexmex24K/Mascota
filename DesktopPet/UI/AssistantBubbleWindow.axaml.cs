@@ -30,11 +30,14 @@ public partial class AssistantBubbleWindow : Window
     {
         Hidden,
         Emerging,
+        Thinking,
         Showing,
         Retracting,
     }
 
     private const double EmergeSeconds = 0.22;
+    private const double EmergeFromThinkingSeconds = 0.20;
+    private const double EmergeFromThinkingStartScale = 0.35;
     private const double RetractSeconds = 0.18;
 
     /// <summary>Never let one very long answer grow a bubble taller than this slice of the screen.</summary>
@@ -51,6 +54,9 @@ public partial class AssistantBubbleWindow : Window
     private IntPtr _hwnd;
     private BubbleState _state = BubbleState.Hidden;
     private double _elapsed;
+    private bool _targetIsThinking;
+    private double _emergeStartScale;
+    private double _emergeDuration = EmergeSeconds;
 
     /// <summary>Seconds spent at full size so far, which is what the reading estimate is measured against.</summary>
     private double _shownFor;
@@ -108,9 +114,59 @@ public partial class AssistantBubbleWindow : Window
         _logger.LogInformation("Assistant bubble ready");
     }
 
+    /// <summary>
+    /// Pops up a compact WhatsApp-style three-dot thinking indicator above the pet while the
+    /// assistant waits for the remote model. Reuses this same window so the incoming reply can
+    /// expand cleanly out of the tail without flicker or releasing the pet's pause.
+    /// </summary>
+    public void ShowThinking()
+    {
+        if (_state == BubbleState.Thinking || (_state == BubbleState.Emerging && _targetIsThinking))
+        {
+            _bubbles.BeginAssistant();
+            return;
+        }
+
+        _linkUrl = null;
+        _shownFor = 0;
+        _hovered = false;
+        _targetIsThinking = true;
+
+        _canvas.SetThinking();
+        Width = AssistantBubbleCanvas.ThinkingWidth;
+        Height = AssistantBubbleCanvas.ThinkingHeight;
+
+        _state = BubbleState.Emerging;
+        _elapsed = 0;
+        _emergeStartScale = 0;
+        _emergeDuration = EmergeSeconds;
+        _canvas.Scale = 0;
+
+        if (_hwnd != IntPtr.Zero)
+        {
+            // Stay click-through while thinking so the user can keep working normally on desktop.
+            Win32WindowInterop.SetClickThrough(_hwnd, true);
+        }
+
+        EnsureTimerRunning();
+        Reposition();
+        _bubbles.BeginAssistant();
+        _logger.LogDebug("Showing assistant thinking indicator");
+    }
+
+    /// <summary>Retracts the bubble only if it is currently showing the thinking indicator.</summary>
+    public void DismissThinking()
+    {
+        if (_state == BubbleState.Thinking || (_state == BubbleState.Emerging && _targetIsThinking))
+        {
+            Dismiss();
+        }
+    }
+
     public void Show(AssistantAnswer answer)
     {
         var assistant = _settings.Assistant;
+        var fromThinking = _state == BubbleState.Thinking || (_state == BubbleState.Emerging && _targetIsThinking);
 
         // Only a real reply can carry a source. When AssistantService already extracted and
         // reachability-checked the link, reuse that result rather than re-extracting an unverified
@@ -150,7 +206,9 @@ public partial class AssistantBubbleWindow : Window
         }
 
         _linkUrl = link?.Url;
+        _targetIsThinking = false;
         _canvas.SetAnswer(body, footer, !answer.Ok, link?.Label ?? string.Empty);
+        Width = AssistantBubbleCanvas.BubbleWidth;
         Height = Math.Min(wanted, ceiling);
 
         _holdSeconds = ReadingSecondsFor(body)
@@ -160,7 +218,9 @@ public partial class AssistantBubbleWindow : Window
 
         _state = BubbleState.Emerging;
         _elapsed = 0;
-        _canvas.Scale = 0;
+        _emergeStartScale = fromThinking ? EmergeFromThinkingStartScale : 0;
+        _emergeDuration = fromThinking ? EmergeFromThinkingSeconds : EmergeSeconds;
+        _canvas.Scale = _emergeStartScale;
 
         if (_hwnd != IntPtr.Zero)
         {
@@ -168,14 +228,7 @@ public partial class AssistantBubbleWindow : Window
             Win32WindowInterop.SetClickThrough(_hwnd, false);
         }
 
-        if (_timer is null)
-        {
-            var intervalMs = 1000.0 / Math.Max(1, _settings.TargetFrameRate);
-            _lastTick = DateTime.UtcNow;
-            _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(intervalMs), DispatcherPriority.Render, OnTick);
-            _timer.Start();
-        }
-
+        EnsureTimerRunning();
         Reposition();
 
         // Stand still while the answer is up, and ask the music bubble to step aside if it is
@@ -186,6 +239,19 @@ public partial class AssistantBubbleWindow : Window
             "Showing an answer of {Chars} characters for {Hold:F1}s",
             body.Length,
             _holdSeconds);
+    }
+
+    private void EnsureTimerRunning()
+    {
+        if (_timer is not null)
+        {
+            return;
+        }
+
+        var intervalMs = 1000.0 / Math.Max(1, _settings.TargetFrameRate);
+        _lastTick = DateTime.UtcNow;
+        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(intervalMs), DispatcherPriority.Render, OnTick);
+        _timer.Start();
     }
 
     private static string BuildFooter(AssistantAnswer answer, bool hasLink)
@@ -209,7 +275,12 @@ public partial class AssistantBubbleWindow : Window
     /// </summary>
     private void OnPressed(PointerPressedEventArgs e)
     {
-        if (_state == BubbleState.Showing && _linkUrl is not null && _canvas.LinkRect.Contains(e.GetPosition(this)))
+        if (_state != BubbleState.Showing)
+        {
+            return;
+        }
+
+        if (_linkUrl is not null && _canvas.LinkRect.Contains(e.GetPosition(this)))
         {
             OpenLink(_linkUrl);
         }
@@ -299,20 +370,40 @@ public partial class AssistantBubbleWindow : Window
         {
             case BubbleState.Emerging:
             {
-                var t = Math.Clamp(_elapsed / EmergeSeconds, 0, 1);
-                _canvas.Scale = Smoothstep(t);
+                if (_targetIsThinking)
+                {
+                    _canvas.ThinkingTime += dt;
+                }
+
+                var t = Math.Clamp(_elapsed / _emergeDuration, 0, 1);
+                _canvas.Scale = _emergeStartScale + (1.0 - _emergeStartScale) * Smoothstep(t);
                 if (t >= 1)
                 {
-                    _state = BubbleState.Showing;
-
-                    // Logged once per answer, after the first layout — the strip's position is not
-                    // known until the prose above it has actually been measured.
-                    if (_linkUrl is not null)
+                    _canvas.Scale = 1;
+                    if (_targetIsThinking)
                     {
-                        _logger.LogDebug("Link strip at {Rect} leads to {Url}", _canvas.LinkRect, _linkUrl);
+                        _state = BubbleState.Thinking;
+                    }
+                    else
+                    {
+                        _state = BubbleState.Showing;
+
+                        // Logged once per answer, after the first layout — the strip's position is not
+                        // known until the prose above it has actually been measured.
+                        if (_linkUrl is not null)
+                        {
+                            _logger.LogDebug("Link strip at {Rect} leads to {Url}", _canvas.LinkRect, _linkUrl);
+                        }
                     }
                 }
 
+                break;
+            }
+
+            case BubbleState.Thinking:
+            {
+                _canvas.Scale = 1;
+                _canvas.ThinkingTime += dt;
                 break;
             }
 
@@ -335,6 +426,11 @@ public partial class AssistantBubbleWindow : Window
 
             case BubbleState.Retracting:
             {
+                if (_canvas.IsThinking)
+                {
+                    _canvas.ThinkingTime += dt;
+                }
+
                 var t = Math.Clamp(_elapsed / RetractSeconds, 0, 1);
                 _canvas.Scale = 1 - Smoothstep(t);
                 if (t >= 1)

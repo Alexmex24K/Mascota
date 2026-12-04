@@ -576,6 +576,18 @@ public sealed class BehaviourEngine : IBehaviourEngine
             return;
         }
 
+        if (finishedId == PetStateId.Jumping)
+        {
+            // A seam jump launched mid-chase left _reactingToProximity true; ignoring this finish
+            // event trapped the pet in Jumping forever (Update returns early while Jumping)
+            // sprinting at RunSpeed across the new monitor. Always exit Jumping on landing — if
+            // the cursor is still nearby, the next tick re-engages fleeing cleanly.
+            _reactingToProximity = false;
+            ResetFleeGlance();
+            ChooseNextBehaviour(force: true);
+            return;
+        }
+
         if (_reactingToProximity)
         {
             // Fleeing/hiding runs with an unbounded duration and is only ever exited by the

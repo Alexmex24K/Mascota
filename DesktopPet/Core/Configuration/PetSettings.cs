@@ -22,8 +22,8 @@ public sealed class PetSettings
     public double BounceRestitution { get; set; } = 0.0;
     public double GroundOffset { get; set; } = 6.0;
 
-    /// <summary>Distance in pixels at which the pet notices the cursor and starts walking away. Deliberately tight — this is "the cursor is nearby", not "anywhere on screen".</summary>
-    public double FleeDistance { get; set; } = 90.0;
+    /// <summary>Distance in pixels at which the pet notices the cursor and starts walking away.</summary>
+    public double FleeDistance { get; set; } = 175.0;
 
     /// <summary>How far above the feet (in pixels) proximity is measured from, so flee/hide react to the cursor nearing the body in general rather than only its very bottom edge/tentacles.</summary>
     public double ProximityAnchorLift { get; set; } = 6.0;

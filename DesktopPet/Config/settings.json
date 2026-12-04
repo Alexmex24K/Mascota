@@ -14,7 +14,7 @@
   "bounceRestitution": 0,
   "groundOffset": 0,
 
-  "fleeDistance": 90,
+  "fleeDistance": 175,
   "proximityAnchorLift": 6,
   "inactivitySleepSeconds": 120,
 

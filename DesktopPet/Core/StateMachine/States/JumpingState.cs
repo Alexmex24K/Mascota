@@ -39,6 +39,9 @@ public sealed class JumpingState : IPetState
 
     public void Exit(PetContext context)
     {
+        // Ambient states never clear DesiredVelocityX (GUIA §5.6); leaving RunSpeed behind here
+        // makes the pet keep sprinting after landing.
+        context.Body.DesiredVelocityX = 0;
     }
 
     // Ends the instant it lands rather than on a fixed timer, so the animation never keeps

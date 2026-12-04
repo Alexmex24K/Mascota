@@ -6,6 +6,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using DesktopPet.Core.Animation;
 using DesktopPet.Core.Assistant;
 using DesktopPet.Core.Configuration;
 using DesktopPet.Core.Input;
@@ -216,5 +217,36 @@ public sealed class ProductivityAndSpeedTests
         Assert.Equal(coral.Accent.B, dst[16]);
         Assert.Equal(coral.Accent.G, dst[17]);
         Assert.Equal(coral.Accent.R, dst[18]);
+    }
+
+    [Fact]
+    public void SpriteAtlasLoader_LoadsCompanionMusicAtlasAndRemapsBothPalettes()
+    {
+        AvaloniaTestBootstrap.EnsureInitialized();
+
+        var config = new ConfigurationService(NullLogger<ConfigurationService>.Instance);
+        config.Load();
+        var loader = new SpriteAtlasLoader(NullLogger<SpriteAtlasLoader>.Instance);
+        var atlas = loader.Load(config.Animations);
+
+        Assert.True(atlas.HasMusicAtlas);
+        Assert.Equal(224, atlas.Bitmap.PixelSize.Width);
+        Assert.Equal(224, atlas.Bitmap.PixelSize.Height);
+
+        var baseNormal = atlas.GetBitmap(musicActive: false);
+        var baseMusic = atlas.GetBitmap(musicActive: true);
+        Assert.NotSame(baseNormal, baseMusic);
+        Assert.Equal(baseNormal.PixelSize, baseMusic.PixelSize);
+
+        atlas.ApplyPalette(PetThemePalette.Coral);
+        var coralNormal = atlas.GetBitmap(musicActive: false);
+        var coralMusic = atlas.GetBitmap(musicActive: true);
+        Assert.NotSame(baseNormal, coralNormal);
+        Assert.NotSame(baseMusic, coralMusic);
+        Assert.NotSame(coralNormal, coralMusic);
+
+        atlas.ApplyPalette(PetThemePalette.Classic);
+        Assert.Same(baseNormal, atlas.GetBitmap(musicActive: false));
+        Assert.Same(baseMusic, atlas.GetBitmap(musicActive: true));
     }
 }

@@ -67,6 +67,33 @@ public sealed class SpriteAtlasLoader
 
         var pixelSize = bitmap.PixelSize;
         var stride = pixelSize.Width * 4;
+        var pixels = CopyPixelsBgra(bitmap, pixelSize, stride);
+
+        // Optional companion music-mode sheet (same 7x7 layout with headphones on every visible frame).
+        Bitmap? musicBitmap = null;
+        byte[]? musicPixels = null;
+        var musicPath = Path.Combine(Path.GetDirectoryName(atlasPath) ?? string.Empty, "octopus_music_atlas.png");
+        if (File.Exists(musicPath))
+        {
+            musicBitmap = new Bitmap(musicPath);
+            if (musicBitmap.PixelSize == pixelSize)
+            {
+                musicPixels = CopyPixelsBgra(musicBitmap, pixelSize, stride);
+                _logger.LogInformation("Loaded music sprite atlas '{Path}'", musicPath);
+            }
+            else
+            {
+                _logger.LogWarning("Music sprite atlas size {MusicSize} does not match base {BaseSize}; ignoring", musicBitmap.PixelSize, pixelSize);
+                musicBitmap.Dispose();
+                musicBitmap = null;
+            }
+        }
+
+        return new SpriteAtlas(bitmap, clips, config.FrameWidth, config.FrameHeight, pixels, stride, musicBitmap, musicPixels);
+    }
+
+    private static byte[] CopyPixelsBgra(Bitmap bitmap, PixelSize pixelSize, int stride)
+    {
         var pixels = new byte[stride * pixelSize.Height];
         var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
         try
@@ -78,7 +105,7 @@ public sealed class SpriteAtlasLoader
             handle.Free();
         }
 
-        return new SpriteAtlas(bitmap, clips, config.FrameWidth, config.FrameHeight, pixels, stride);
+        return pixels;
     }
 }
 
@@ -86,7 +113,8 @@ public sealed class SpriteAtlasLoader
 /// Immutable, loaded view of the sprite sheet: the bitmap plus every
 /// resolved animation clip, ready for playback by <see cref="AnimationController"/>.
 /// Also keeps a decoded copy of the pixel data so the UI layer can do
-/// per-pixel alpha hit-testing without touching Avalonia's rendering APIs.
+/// per-pixel alpha hit-testing and live palette skin remapping for both the standard
+/// and headphones-on music atlas without losing source fidelity.
 /// </summary>
 public sealed class SpriteAtlas
 {
@@ -95,12 +123,25 @@ public sealed class SpriteAtlas
     private readonly Bitmap _originalBitmap;
     private Bitmap? _remappedBitmap;
 
+    private readonly Bitmap? _originalMusicBitmap;
+    private readonly byte[]? _musicPixels;
+    private Bitmap? _remappedMusicBitmap;
+
     public Bitmap Bitmap => _remappedBitmap ?? _originalBitmap;
+    public bool HasMusicAtlas => _originalMusicBitmap is not null;
     public IReadOnlyDictionary<string, AnimationClip> Clips { get; }
     public int FrameWidth { get; }
     public int FrameHeight { get; }
 
-    public SpriteAtlas(Bitmap bitmap, IReadOnlyDictionary<string, AnimationClip> clips, int frameWidth, int frameHeight, byte[] pixels, int stride)
+    public SpriteAtlas(
+        Bitmap bitmap,
+        IReadOnlyDictionary<string, AnimationClip> clips,
+        int frameWidth,
+        int frameHeight,
+        byte[] pixels,
+        int stride,
+        Bitmap? musicBitmap = null,
+        byte[]? musicPixels = null)
     {
         _originalBitmap = bitmap;
         Clips = clips;
@@ -108,32 +149,53 @@ public sealed class SpriteAtlas
         FrameHeight = frameHeight;
         _pixels = pixels;
         _stride = stride;
+        _originalMusicBitmap = musicBitmap;
+        _musicPixels = musicPixels;
     }
 
+    /// <summary>Returns the headphones-on atlas when music is active (if loaded), or the standard atlas.</summary>
+    public Bitmap GetBitmap(bool musicActive) =>
+        musicActive && _originalMusicBitmap is not null
+            ? (_remappedMusicBitmap ?? _originalMusicBitmap)
+            : Bitmap;
+
     /// <summary>
-    /// Remaps the 5 native octopus colors in-place into a crisp WriteableBitmap for the selected
-    /// theme palette while keeping the original atlas pixels lossless for future switches.
+    /// Remaps the 5 native octopus colors in-place into crisp WriteableBitmaps for both the standard
+    /// and music sprite sheets while keeping the original pixels lossless for future skin switches.
     /// </summary>
     public void ApplyPalette(PetThemePalette palette)
     {
-        var previous = _remappedBitmap;
+        var previousBase = _remappedBitmap;
+        var previousMusic = _remappedMusicBitmap;
+
         if (string.Equals(palette.Id, PetThemePalette.Classic.Id, StringComparison.OrdinalIgnoreCase))
         {
             _remappedBitmap = null;
-            previous?.Dispose();
+            _remappedMusicBitmap = null;
+            previousBase?.Dispose();
+            previousMusic?.Dispose();
             return;
         }
 
-        var remapped = PetThemePalette.RemapBgraPixels(_pixels, palette);
-        var size = _originalBitmap.PixelSize;
+        _remappedBitmap = BuildRemappedBitmap(_pixels, _originalBitmap.PixelSize, palette);
+        _remappedMusicBitmap = _musicPixels is not null && _originalMusicBitmap is not null
+            ? BuildRemappedBitmap(_musicPixels, _originalMusicBitmap.PixelSize, palette)
+            : null;
+
+        previousBase?.Dispose();
+        previousMusic?.Dispose();
+    }
+
+    private static WriteableBitmap BuildRemappedBitmap(byte[] sourceBgra, PixelSize size, PetThemePalette palette)
+    {
+        var remapped = PetThemePalette.RemapBgraPixels(sourceBgra, palette);
         var wb = new WriteableBitmap(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Unpremul);
         using (var fb = wb.Lock())
         {
             Marshal.Copy(remapped, 0, fb.Address, remapped.Length);
         }
 
-        _remappedBitmap = wb;
-        previous?.Dispose();
+        return wb;
     }
 
     public AnimationClip GetClip(string name)

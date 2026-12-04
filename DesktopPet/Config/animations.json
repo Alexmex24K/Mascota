@@ -3,7 +3,7 @@
   "frameWidth": 32,
   "frameHeight": 32,
   "columns": 7,
-  "rows": 8,
+  "rows": 7,
   "animations": {
     "Idle":     { "row": 0, "startColumn": 0, "frameCount": 4, "fps": 4,   "loop": true,  "priority": 0,  "bottomPadding": 10 },
     "IdleAlt":  { "row": 1, "startColumn": 0, "frameCount": 4, "fps": 4,   "loop": true,  "priority": 0,  "bottomPadding": 10 },
@@ -26,9 +26,6 @@
     // sinking feel like the same motion in reverse — it was left at 1 fps back when PetCanvas
     // picked the frame off live cursor distance and the rate here was an unused placeholder,
     // which turned the descent into a seven-second crawl once it became a real timed clip.
-    "Submerge": { "row": 5, "startColumn": 0, "frameCount": 7, "fps": 7,   "loop": false, "priority": 55, "bottomPadding": 10 },
-
-    // Subtle music listening animation (headphones + floating pixel notes) played during Idle while music is playing.
-    "MusicVibe": { "row": 7, "startColumn": 0, "frameCount": 4, "fps": 5,  "loop": true,  "priority": 0,  "bottomPadding": 10 }
+    "Submerge": { "row": 5, "startColumn": 0, "frameCount": 7, "fps": 7,   "loop": false, "priority": 55, "bottomPadding": 10 }
   }
 }

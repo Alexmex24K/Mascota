@@ -85,7 +85,7 @@ public sealed class ScreenVisionTests
     [Fact]
     public void EncodeBgraToPngDataUrl_Downscales1600x900To1280x720ValidPng()
     {
-        DesktopPet.Program.BuildAvaloniaApp().SetupWithoutStarting();
+        AvaloniaTestBootstrap.EnsureInitialized();
 
         var pixels = new byte[1600 * 900 * 4];
         for (var i = 0; i < pixels.Length; i += 4)

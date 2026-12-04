@@ -305,8 +305,8 @@
 
                     <StackPanel Spacing="4">
                         <CheckBox Name="MusicVibeCheck" Classes="pixelCheck"
-                                  Content="Reaccion musical del pulpo (audifonos y notas cuando suena musica)" />
-                        <TextBlock Classes="p" Text="Solo se activa cuando el pulpo descansa en Idle; nunca interfiere con huida ni burbujas." />
+                                  Content="Audifonos musicales del pulpo (activos mientras suena musica)" />
+                        <TextBlock Classes="p" Text="El pulpo mantiene sus audifonos puestos en todas las animaciones (caminar, saltar, agua y siesta) mientras reproduce musica." />
                     </StackPanel>
                 </StackPanel>
 

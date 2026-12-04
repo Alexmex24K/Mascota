@@ -160,8 +160,9 @@ public sealed class PetCanvas : Control
         using (context.PushTransform(transform))
         using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.None }))
         {
-            // Hard cut only — never two frames drawn on top of each other, even briefly.
-            context.DrawImage(atlas.Bitmap, engine.Animation.CurrentFrameRect, destRect);
+            // Hard cut only — swaps cleanly to the headphones-on music atlas across every state while music plays.
+            var activeBitmap = atlas.GetBitmap(engine.StateMachine.Context.IsMusicVibing);
+            context.DrawImage(activeBitmap, engine.Animation.CurrentFrameRect, destRect);
         }
     }
 

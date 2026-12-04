@@ -64,7 +64,7 @@ public sealed class ProductivityAndSpeedTests
             {
                 Name = "streamtest",
                 BaseUrl = "https://api.example.invalid/v1",
-                Model = "gemini-4-hydrogen",
+                Model = "gemini-3.5-flash-lite",
                 ReasoningEffort = "medium",
                 MaxTokens = 2048,
             };
@@ -95,6 +95,15 @@ public sealed class ProductivityAndSpeedTests
         {
             Environment.SetEnvironmentVariable(envName, null);
         }
+    }
+
+    [Fact]
+    public void ResolveEffectiveEffort_UsesLowForGemini4AndMinimalForFlashInFastMode()
+    {
+        Assert.Equal("low", OpenAiCompatibleProvider.ResolveEffectiveEffort("gemini-4-hydrogen", "medium", fastMode: true));
+        Assert.Equal("minimal", OpenAiCompatibleProvider.ResolveEffectiveEffort("gemini-3.5-flash-lite", "medium", fastMode: true));
+        Assert.Equal("low", OpenAiCompatibleProvider.ResolveEffectiveEffort("gemini-4-hydrogen", "low", fastMode: false));
+        Assert.Equal(string.Empty, OpenAiCompatibleProvider.ResolveEffectiveEffort("gemini-4-hydrogen", "", fastMode: true));
     }
 
     [Fact]

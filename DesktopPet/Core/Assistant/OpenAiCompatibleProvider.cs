@@ -108,7 +108,7 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
     /// </summary>
     public Task<AskResult> TryKeyAsync(string candidateKey, CancellationToken token)
     {
-        return SendAsync(candidateKey.Trim(), Array.Empty<ChatTurn>(), "Responde solo OK.", null, stream: false, fastMode: true, onPartialAnswer: null, token);
+        return SendAsync(candidateKey.Trim(), Array.Empty<ChatTurn>(), "Responde solo OK.", null, stream: false, fastMode: false, onPartialAnswer: null, token);
     }
 
     /// <summary>
@@ -308,14 +308,16 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
         bool stream,
         bool fastMode,
         Action<string>? onPartialAnswer,
-        CancellationToken token)
+        CancellationToken token,
+        string? effortOverride = null)
     {
         HttpResponseMessage response;
         string payload;
+        var effectiveEffort = ResolveEffectiveEffort(_settings.Model, _settings.ReasoningEffort, fastMode, effortOverride);
 
         try
         {
-            payload = BuildPayload(context, prompt, imageDataUrl, stream, fastMode);
+            payload = BuildPayload(context, prompt, imageDataUrl, stream, effectiveEffort);
         }
         catch (Exception ex)
         {
@@ -375,6 +377,20 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
 
                 var detail = $"HTTP {(int)response.StatusCode} {Summarise(errorBody)}";
                 _logger.LogWarning("{Provider}: refused — {Detail}", Name, detail);
+
+                // Automatic fallback: if fast mode requested "minimal" and this model rejects
+                // MINIMAL thinking level with HTTP 400, retry cleanly with "low" once.
+                if (fastMode &&
+                    response.StatusCode == HttpStatusCode.BadRequest &&
+                    string.Equals(effectiveEffort, "minimal", StringComparison.OrdinalIgnoreCase) &&
+                    effortOverride is null &&
+                    (errorBody.Contains("MINIMAL", StringComparison.OrdinalIgnoreCase) ||
+                     errorBody.Contains("Thinking level", StringComparison.OrdinalIgnoreCase) ||
+                     errorBody.Contains("reasoning_effort", StringComparison.OrdinalIgnoreCase)))
+                {
+                    _logger.LogInformation("{Provider}: model {Model} rejected 'minimal' effort; retrying with 'low'", Name, _settings.Model);
+                    return await SendAsync(apiKey, context, prompt, imageDataUrl, stream, fastMode: false, onPartialAnswer, token, effortOverride: "low");
+                }
 
                 if (response.StatusCode >= HttpStatusCode.InternalServerError)
                 {
@@ -580,12 +596,36 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
             : trimmedStart[(end + "</think>".Length)..].TrimStart();
     }
 
-    private string BuildPayload(IReadOnlyList<ChatTurn> context, string prompt, string? imageDataUrl = null, bool stream = false, bool fastMode = false)
+    /// <summary>
+    /// Chooses the effective <c>reasoning_effort</c> for a request. Models in the Gemini 4 family
+    /// do not support <c>minimal</c> (their lowest valid thinking level is <c>low</c>), whereas
+    /// flash / flash-lite models accept <c>minimal</c> for ultra-fast replies.
+    /// </summary>
+    public static string ResolveEffectiveEffort(string model, string configuredEffort, bool fastMode, string? effortOverride = null)
+    {
+        if (effortOverride is not null)
+        {
+            return effortOverride;
+        }
+
+        if (!fastMode)
+        {
+            return configuredEffort;
+        }
+
+        if (string.IsNullOrWhiteSpace(configuredEffort))
+        {
+            return string.Empty;
+        }
+
+        var lowerModel = (model ?? string.Empty).Trim().ToLowerInvariant();
+        var supportsMinimal = lowerModel.Contains("flash");
+        return supportsMinimal ? "minimal" : "low";
+    }
+
+    private string BuildPayload(IReadOnlyList<ChatTurn> context, string prompt, string? imageDataUrl = null, bool stream = false, string effectiveEffort = "")
     {
         var buffer = new System.IO.MemoryStream();
-        var effectiveEffort = fastMode && !string.IsNullOrWhiteSpace(_settings.ReasoningEffort)
-            ? "minimal"
-            : _settings.ReasoningEffort;
         var effectiveMaxTokens = _settings.MaxTokens;
         if (!string.IsNullOrWhiteSpace(effectiveEffort) && effectiveMaxTokens < 2048)
         {

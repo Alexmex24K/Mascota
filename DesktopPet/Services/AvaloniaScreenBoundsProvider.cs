@@ -1,10 +1,12 @@
 using System.Collections.Generic;
-using Avalonia;
 using Avalonia.Controls;
 using DesktopPet.Core.Physics;
 using Microsoft.Extensions.Logging;
 
 namespace DesktopPet.Services;
+
+/// <summary>Descriptor of a connected monitor exposed to the settings UI.</summary>
+public sealed record DisplayScreenInfo(int Index, string Label, bool IsPrimary, PhysicsBounds Bounds);
 
 /// <inheritdoc cref="IScreenBoundsProvider"/>
 public sealed class AvaloniaScreenBoundsProvider : IScreenBoundsProvider
@@ -14,10 +16,12 @@ public sealed class AvaloniaScreenBoundsProvider : IScreenBoundsProvider
 
     // Cache the resolved monitor's horizontal span and the monitor count so we avoid enumerating
     // OS monitors 30 times a second while the pet stays on the same screen, while still reacting
-    // immediately when the pet crosses onto a neighbor or a monitor is plugged/unplugged.
+    // immediately when the pet crosses onto a neighbor, a monitor is plugged/unplugged, or the
+    // user changes the assigned screen in settings.
     private int _cachedLeft;
     private int _cachedRight;
     private int _cachedScreenCount;
+    private int? _assignedScreenIndex;
     private PhysicsBounds _cachedResult;
     private bool _hasCache;
 
@@ -26,10 +30,57 @@ public sealed class AvaloniaScreenBoundsProvider : IScreenBoundsProvider
         _logger = logger;
     }
 
+    /// <summary><see langword="null"/> for all screens (free multi-monitor crossing), or a 0-based screen index.</summary>
+    public int? AssignedScreenIndex
+    {
+        get => _assignedScreenIndex;
+        set
+        {
+            if (_assignedScreenIndex == value)
+            {
+                return;
+            }
+
+            _assignedScreenIndex = value;
+            _hasCache = false;
+        }
+    }
+
     /// <summary>Wired up once by the composition root after the main window exists.</summary>
     public void Attach(Window window)
     {
         _window = window;
+        _hasCache = false;
+    }
+
+    /// <summary>Lists all currently connected screens for the settings dropdown.</summary>
+    public IReadOnlyList<DisplayScreenInfo> GetAvailableScreens()
+    {
+        if (_window is null)
+        {
+            return new[]
+            {
+                new DisplayScreenInfo(0, "Pantalla 1 (Principal · 1920x1080)", true, new PhysicsBounds(0, 1920, 1080)),
+            };
+        }
+
+        var all = _window.Screens.All;
+        var list = new List<DisplayScreenInfo>(all.Count);
+        for (var i = 0; i < all.Count; i++)
+        {
+            var s = all[i];
+            var w = s.WorkingArea;
+            var b = s.Bounds;
+            var tag = s.IsPrimary ? "Principal · " : string.Empty;
+            var label = $"Pantalla {i + 1} ({tag}{b.Width}x{b.Height})";
+            list.Add(new DisplayScreenInfo(
+                i,
+                label,
+                s.IsPrimary,
+                new PhysicsBounds(w.X, w.X + w.Width, w.Y + w.Height)));
+        }
+
+        return list;
     }
 
     public PhysicsBounds GetBounds(double petX, double petY)
@@ -48,8 +99,7 @@ public sealed class AvaloniaScreenBoundsProvider : IScreenBoundsProvider
 
         if (_hasCache &&
             _cachedScreenCount == all.Count &&
-            petX >= _cachedLeft &&
-            petX < _cachedRight)
+            (_assignedScreenIndex is not null || (petX >= _cachedLeft && petX < _cachedRight)))
         {
             return _cachedResult;
         }
@@ -64,7 +114,14 @@ public sealed class AvaloniaScreenBoundsProvider : IScreenBoundsProvider
                 w.X, w.Y, w.X + w.Width, w.Y + w.Height));
         }
 
-        var resolved = MultiMonitorBounds.Resolve(petX, petY, areas);
+        // If the saved screen index was disconnected, fall back cleanly to the primary monitor.
+        int? effectiveIndex = _assignedScreenIndex;
+        if (effectiveIndex is { } idx && (idx < 0 || idx >= areas.Count))
+        {
+            effectiveIndex = null;
+        }
+
+        var resolved = MultiMonitorBounds.Resolve(petX, petY, areas, effectiveIndex);
         _cachedLeft = (int)resolved.Left;
         _cachedRight = (int)resolved.Right;
         _cachedScreenCount = all.Count;

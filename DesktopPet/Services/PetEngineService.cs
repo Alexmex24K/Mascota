@@ -139,4 +139,23 @@ public sealed class PetEngineService
     }
 
     public void NotifyClicked() => _behaviour.NotifyClicked();
+
+    /// <summary>Moves the pet onto the center ground line of <paramref name="bounds"/> when the user assigns it to a specific monitor.</summary>
+    public void MoveToBounds(PhysicsBounds bounds)
+    {
+        if (Body.X >= bounds.Left && Body.X <= bounds.Right)
+        {
+            return;
+        }
+
+        Body.X = (bounds.Left + bounds.Right) / 2.0;
+        Body.Y = bounds.GroundY - _config.Settings.GroundOffset;
+        Body.VelocityX = 0;
+        Body.VelocityY = 0;
+        Body.DesiredVelocityX = 0;
+        Body.IsGrounded = true;
+        CurrentBounds = bounds;
+        StateMachine.Context.Bounds = bounds;
+        _logger.LogInformation("Moved pet onto assigned monitor at ({X:0}, {Y:0})", Body.X, Body.Y);
+    }
 }

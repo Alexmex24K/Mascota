@@ -10,6 +10,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using DesktopPet.Core.Assistant;
 using DesktopPet.Core.Configuration;
+using DesktopPet.Services;
 using Microsoft.Extensions.Logging;
 
 namespace DesktopPet.UI;
@@ -38,6 +39,9 @@ public partial class AssistantSetupWindow : Window
     private readonly AssistantService _assistant;
     private readonly ApiKeyStore _keys;
     private readonly AssistantPrefsStore _prefs;
+    private readonly DisplayPrefsStore _displayPrefs;
+    private readonly AvaloniaScreenBoundsProvider _boundsProvider;
+    private readonly PetEngineService _engine;
     private readonly IReadOnlyList<AssistantProviderSettings> _providers;
     private readonly ILogger<AssistantSetupWindow> _logger;
 
@@ -49,6 +53,7 @@ public partial class AssistantSetupWindow : Window
     private Button _loadModelsButton = null!;
     private TextBlock _modelsHint = null!;
     private ComboBox _effortPicker = null!;
+    private ComboBox _screenPicker = null!;
     private TextBlock _status = null!;
     private Button _connectButton = null!;
     private Button _clearKeyButton = null!;
@@ -60,6 +65,8 @@ public partial class AssistantSetupWindow : Window
 
     private AssistantProviderSettings _selectedProvider;
     private IReadOnlyList<string> _loadedModels = Array.Empty<string>();
+    private IReadOnlyList<DisplayScreenInfo> _availableScreens = Array.Empty<DisplayScreenInfo>();
+    private bool _populatingScreens;
 
     /// <summary>Raised once a key/model configuration has been proven and stored.</summary>
     public event Action? Configured;
@@ -68,12 +75,18 @@ public partial class AssistantSetupWindow : Window
         AssistantService assistant,
         ApiKeyStore keys,
         AssistantPrefsStore prefs,
+        DisplayPrefsStore displayPrefs,
+        AvaloniaScreenBoundsProvider boundsProvider,
+        PetEngineService engine,
         IConfigurationService config,
         ILogger<AssistantSetupWindow> logger)
     {
         _assistant = assistant;
         _keys = keys;
         _prefs = prefs;
+        _displayPrefs = displayPrefs;
+        _boundsProvider = boundsProvider;
+        _engine = engine;
         _logger = logger;
         _providers = config.Settings.Assistant.Providers.Length > 0
             ? config.Settings.Assistant.Providers
@@ -90,6 +103,7 @@ public partial class AssistantSetupWindow : Window
         _loadModelsButton = this.FindControl<Button>("LoadModelsButton")!;
         _modelsHint = this.FindControl<TextBlock>("ModelsHint")!;
         _effortPicker = this.FindControl<ComboBox>("EffortPicker")!;
+        _screenPicker = this.FindControl<ComboBox>("ScreenPicker")!;
         _status = this.FindControl<TextBlock>("StatusText")!;
         _connectButton = this.FindControl<Button>("ConnectButton")!;
         _clearKeyButton = this.FindControl<Button>("ClearKeyButton")!;
@@ -98,6 +112,7 @@ public partial class AssistantSetupWindow : Window
         _lengthHint = this.FindControl<TextBlock>("LengthHint")!;
 
         _effortPicker.ItemsSource = EffortOptions.Select(o => o.Label).ToArray();
+        _screenPicker.SelectionChanged += (_, _) => OnScreenSelected();
 
         PopulateProviders();
         _providerPicker.SelectionChanged += (_, _) => OnProviderSelected();
@@ -130,6 +145,7 @@ public partial class AssistantSetupWindow : Window
     public void ShowSetup()
     {
         RefreshProviderListLabels();
+        RefreshScreenPicker();
         _keyBox.Text = string.Empty;
         _lengthHint.Text = string.Empty;
         SetStatus(string.Empty, QuietBrush);
@@ -141,6 +157,61 @@ public partial class AssistantSetupWindow : Window
         if (_keys.Has(_selectedProvider.Name))
         {
             _ = LoadModelsAsync();
+        }
+    }
+
+    private void RefreshScreenPicker()
+    {
+        _populatingScreens = true;
+        try
+        {
+            _availableScreens = _boundsProvider.GetAvailableScreens();
+            var labels = new List<string>(_availableScreens.Count + 1)
+            {
+                "Todas las pantallas (salto entre bordes)",
+            };
+            foreach (var screen in _availableScreens)
+            {
+                labels.Add(screen.Label);
+            }
+
+            _screenPicker.ItemsSource = labels;
+
+            var assigned = _boundsProvider.AssignedScreenIndex;
+            _screenPicker.SelectedIndex = assigned is { } idx && idx >= 0 && idx < _availableScreens.Count
+                ? idx + 1
+                : 0;
+        }
+        finally
+        {
+            _populatingScreens = false;
+        }
+    }
+
+    private void OnScreenSelected()
+    {
+        if (_populatingScreens)
+        {
+            return;
+        }
+
+        var selectedIdx = _screenPicker.SelectedIndex;
+        int? assigned = selectedIdx > 0 && selectedIdx <= _availableScreens.Count
+            ? _availableScreens[selectedIdx - 1].Index
+            : null;
+
+        _boundsProvider.AssignedScreenIndex = assigned;
+        _displayPrefs.Save(assigned);
+
+        if (assigned is { } idx && idx < _availableScreens.Count)
+        {
+            var target = _availableScreens[idx];
+            _engine.MoveToBounds(target.Bounds);
+            SetStatus($"Pulpo asignado a {target.Label}.", OkBrush);
+        }
+        else
+        {
+            SetStatus("Pulpo libre en todas las pantallas (salto en parabola entre bordes).", OkBrush);
         }
     }
 

@@ -77,4 +77,117 @@ public sealed class MultiMonitorBoundsTests
         Assert.Equal(1, body.FacingDirection);
         Assert.True(body.VelocityX > 0);
     }
+
+    [Fact]
+    public void Resolve_LockedScreenIndex_ForcesHardWallsOnBothSides()
+    {
+        var screens = new[]
+        {
+            new ScreenArea(0, 0, 1920, 1080, 0, 0, 1920, 1040),
+            new ScreenArea(1920, 0, 3840, 1080, 1920, 0, 3840, 1000),
+        };
+
+        var lockedRight = MultiMonitorBounds.Resolve(500, 1040, screens, lockedScreenIndex: 1);
+
+        Assert.Equal(1920, lockedRight.Left);
+        Assert.Equal(3840, lockedRight.Right);
+        Assert.Equal(1000, lockedRight.GroundY);
+        Assert.True(lockedRight.HasLeftWall);
+        Assert.True(lockedRight.HasRightWall);
+    }
+
+    [Fact]
+    public void DisplayPrefsStore_SavesAndReloadsAssignedScreenIndex()
+    {
+        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"desktoppet-display-{System.Guid.NewGuid():N}.json");
+        try
+        {
+            var store = new DesktopPet.Services.DisplayPrefsStore(
+                NullLogger<DesktopPet.Services.DisplayPrefsStore>.Instance, tempFile);
+            Assert.Null(store.AssignedScreenIndex);
+
+            store.Save(1);
+            var reloaded = new DesktopPet.Services.DisplayPrefsStore(
+                NullLogger<DesktopPet.Services.DisplayPrefsStore>.Instance, tempFile);
+            Assert.Equal(1, reloaded.AssignedScreenIndex);
+
+            reloaded.Save(null);
+            var reloadedAll = new DesktopPet.Services.DisplayPrefsStore(
+                NullLogger<DesktopPet.Services.DisplayPrefsStore>.Instance, tempFile);
+            Assert.Null(reloadedAll.AssignedScreenIndex);
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempFile))
+            {
+                System.IO.File.Delete(tempFile);
+            }
+        }
+    }
+
+    [Fact]
+    public void BehaviourEngine_WalkingIntoOpenSeam_LaunchesParabolicJump()
+    {
+        var config = new StubConfig(new PetSettings { RunSpeed = 130, JumpVelocity = 650, InactivitySleepSeconds = 300 });
+        var body = new PhysicsBody
+        {
+            X = 1905,
+            Y = 1040,
+            VelocityX = 60,
+            DesiredVelocityX = 60,
+            FacingDirection = 1,
+            IsGrounded = true,
+        };
+        var physics = new PhysicsSimulator(config, NullLogger<PhysicsSimulator>.Instance);
+        var animation = new StubAnimation();
+        var particles = new DesktopPet.Core.Particles.ParticleSystem(config, new System.Random(1));
+        var context = new DesktopPet.Core.StateMachine.PetContext
+        {
+            Body = body,
+            Physics = physics,
+            Animation = animation,
+            Particles = particles,
+            Settings = config.Settings,
+            Random = new System.Random(1),
+            Bounds = new PhysicsBounds(0, 1920, 1040, HasLeftWall: true, HasRightWall: false),
+            Cursor = new DesktopPet.Core.StateMachine.CursorSnapshot(500, 500, 1000, false, false),
+        };
+        var sm = new DesktopPet.Core.StateMachine.PetStateMachine(
+            new DesktopPet.Core.StateMachine.IPetState[]
+            {
+                new DesktopPet.Core.StateMachine.States.IdleState(),
+                new DesktopPet.Core.StateMachine.States.WalkingState(),
+                new DesktopPet.Core.StateMachine.States.JumpingState(),
+            },
+            context,
+            NullLogger<DesktopPet.Core.StateMachine.PetStateMachine>.Instance);
+        sm.ForceTransition(DesktopPet.Core.StateMachine.PetStateId.Walking, new DesktopPet.Core.StateMachine.StateParameters { Duration = 5, Direction = 1 });
+        body.VelocityX = 60;
+
+        var engine = new DesktopPet.Core.Behaviour.BehaviourEngine(
+            sm, config, new System.Random(1), NullLogger<DesktopPet.Core.Behaviour.BehaviourEngine>.Instance);
+
+        engine.Update(0.033);
+
+        Assert.Equal(DesktopPet.Core.StateMachine.PetStateId.Jumping, sm.CurrentStateId);
+        Assert.False(body.IsGrounded);
+        Assert.True(body.VelocityY < 0);
+        Assert.Equal(1, body.FacingDirection);
+    }
+
+    private sealed class StubAnimation : DesktopPet.Core.Animation.IAnimationController
+    {
+        public string? CurrentClipName => "Walk";
+        public Avalonia.Rect CurrentFrameRect => new(0, 0, 32, 32);
+        public double CurrentBottomPadding => 0;
+        public double CurrentRenderScale => 1;
+        public bool IsPlaying => true;
+        public double CurrentProgress => 0;
+        public event System.Action<string>? AnimationCompleted { add { } remove { } }
+        public void Play(string clipName, bool forceRestart = false) { }
+        public void PlayAuthoritative(string clipName) { }
+        public void PlayAuthoritativeAtEnd(string clipName) { }
+        public void PlayAuthoritativeAt(string clipName, double progress) { }
+        public void Update(double deltaSeconds) { }
+    }
 }

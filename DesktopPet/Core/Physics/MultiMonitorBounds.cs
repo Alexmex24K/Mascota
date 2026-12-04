@@ -23,11 +23,27 @@ public static class MultiMonitorBounds
     /// <summary>Pixel tolerance when checking whether two monitors share a vertical seam.</summary>
     private const int SeamTolerancePixels = 4;
 
-    public static PhysicsBounds Resolve(double petX, double petY, IReadOnlyList<ScreenArea> screens)
+    public static PhysicsBounds Resolve(
+        double petX,
+        double petY,
+        IReadOnlyList<ScreenArea> screens,
+        int? lockedScreenIndex = null)
     {
         if (screens.Count == 0)
         {
             return new PhysicsBounds(0, 1920, 1080);
+        }
+
+        // Single-screen mode: confine the pet to the chosen monitor with hard walls on both sides.
+        if (lockedScreenIndex is { } idx && idx >= 0 && idx < screens.Count)
+        {
+            var chosen = screens[idx];
+            return new PhysicsBounds(
+                chosen.WorkLeft,
+                chosen.WorkRight,
+                chosen.WorkBottom,
+                HasLeftWall: true,
+                HasRightWall: true);
         }
 
         var current = FindContainingScreen(petX, petY, screens);

@@ -71,6 +71,11 @@ public sealed class BehaviourEngine : IBehaviourEngine
     private const double JumpDurationSeconds = 1.0;
     private const double DiveDurationSeconds = 1.2;
 
+    /// <summary>Distance before an open monitor seam at which the pet launches a parabolic jump onto the neighboring screen.</summary>
+    private const double SeamJumpTriggerDistance = 28.0;
+    private const double SeamJumpCooldownSeconds = 1.2;
+    private const double SeamJumpMaxDurationSeconds = 1.4;
+
     private readonly PetStateMachine _stateMachine;
     private readonly IConfigurationService _config;
     private readonly Random _random;
@@ -94,6 +99,7 @@ public sealed class BehaviourEngine : IBehaviourEngine
 
     private double _fleeGlanceCooldownSeconds = FleeGlanceMinCooldownSeconds;
     private double _fleeGlanceRemainingSeconds;
+    private double _seamJumpCooldownSeconds;
 
     /// <summary>Reference count of active speech bubbles holding the pet still, waiting to resume <see cref="_resumeStateId"/>.</summary>
     private int _bubblePauseCount;
@@ -114,6 +120,10 @@ public sealed class BehaviourEngine : IBehaviourEngine
     public void Update(double deltaSeconds)
     {
         _cooldowns.Tick(deltaSeconds);
+        if (_seamJumpCooldownSeconds > 0)
+        {
+            _seamJumpCooldownSeconds = Math.Max(0, _seamJumpCooldownSeconds - deltaSeconds);
+        }
 
         // A trip to the house outranks everything this engine does — not the sleep timer, not
         // fleeing the cursor, not the weighted table. It's a user instruction rather than a mood,
@@ -220,6 +230,11 @@ public sealed class BehaviourEngine : IBehaviourEngine
             return;
         }
 
+        if (TryJumpAcrossMonitorSeam(context))
+        {
+            return;
+        }
+
         if (cursor.IsWithinFleeRange)
         {
             var direction = cursor.X >= context.Body.X ? -1 : 1;
@@ -289,6 +304,49 @@ public sealed class BehaviourEngine : IBehaviourEngine
             _stateMachine.ForceTransition(PetStateId.Diving, new StateParameters { Duration = DiveDurationSeconds, Direction = towardCursor });
             _logger.LogDebug("Cornered — diving under the cursor");
         }
+    }
+
+    /// <summary>
+    /// When the pet is allowed to roam across monitors ("All screens") and walks right up to an
+    /// open vertical seam joining another display, launch a parabolic leap over the border onto
+    /// the neighboring screen instead of simply sliding flat across it.
+    /// </summary>
+    private bool TryJumpAcrossMonitorSeam(PetContext context)
+    {
+        if (_seamJumpCooldownSeconds > 0 ||
+            _stateMachine.CurrentStateId != PetStateId.Walking ||
+            !context.Body.IsGrounded)
+        {
+            return false;
+        }
+
+        var bounds = context.Bounds;
+        var direction = 0;
+
+        if (!bounds.HasRightWall &&
+            context.Body.VelocityX > 5.0 &&
+            context.Body.X >= bounds.Right - SeamJumpTriggerDistance)
+        {
+            direction = 1;
+        }
+        else if (!bounds.HasLeftWall &&
+                 context.Body.VelocityX < -5.0 &&
+                 context.Body.X <= bounds.Left + SeamJumpTriggerDistance)
+        {
+            direction = -1;
+        }
+
+        if (direction == 0)
+        {
+            return false;
+        }
+
+        _seamJumpCooldownSeconds = SeamJumpCooldownSeconds;
+        _stateMachine.ForceTransition(
+            PetStateId.Jumping,
+            new StateParameters { Duration = SeamJumpMaxDurationSeconds, Direction = direction });
+        _logger.LogDebug("Leaping across monitor seam ({Direction})", direction > 0 ? "right" : "left");
+        return true;
     }
 
     /// <summary>True when fleeing in <paramref name="fleeDirection"/> would immediately run into a hard outer screen edge.</summary>

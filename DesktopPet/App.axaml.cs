@@ -53,6 +53,8 @@ public partial class App : Application
         var config = _serviceProvider.GetRequiredService<IConfigurationService>();
         config.Load();
         _serviceProvider.GetRequiredService<AssistantPrefsStore>().ApplyTo(config.Settings.Assistant);
+        var displayPrefs = _serviceProvider.GetRequiredService<DisplayPrefsStore>();
+        _serviceProvider.GetRequiredService<AvaloniaScreenBoundsProvider>().AssignedScreenIndex = displayPrefs.AssignedScreenIndex;
         if (config.Settings.DebugMode)
         {
             _levelSwitch.MinimumLevel = Serilog.Events.LogEventLevel.Debug;
@@ -301,6 +303,7 @@ public partial class App : Application
         services.AddSingleton<IBehaviourEngine, BehaviourEngine>();
 
         // Services / rendering
+        services.AddSingleton<DisplayPrefsStore>();
         services.AddSingleton<AvaloniaScreenBoundsProvider>();
         services.AddSingleton<IScreenBoundsProvider>(sp => sp.GetRequiredService<AvaloniaScreenBoundsProvider>());
         services.AddSingleton<PetEngineService>();

@@ -11,7 +11,7 @@
         Topmost="True"
         WindowStartupLocation="CenterScreen"
         Width="580"
-        Height="532">
+        Height="632">
     <Window.Styles>
         <Style Selector="TextBlock.h">
             <Setter Property="FontFamily" Value="Consolas" />
@@ -73,7 +73,7 @@
             <Border Name="DragHandle" DockPanel.Dock="Top" Background="#352852" Padding="14,10" Cursor="SizeAll">
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Grid.Column="0" Spacing="3">
-                        <TextBlock Classes="h" Text="CONFIGURAR TOKEN Y MODELO DE IA" />
+                        <TextBlock Classes="h" Text="CONFIGURACION DEL PULPO Y LA IA" />
                         <TextBlock Classes="p" Text="Arrastra esta barra para mover · Esc para cerrar" />
                     </StackPanel>
                     <TextBlock Grid.Column="1" Name="ProviderBadge"
@@ -161,6 +161,19 @@
                                   Background="#171324" Foreground="#F1F0FD"
                                   BorderBrush="#76468E" BorderThickness="2" CornerRadius="0" />
                     </Grid>
+                </StackPanel>
+
+                <Rectangle Height="2" Fill="#352852" />
+
+                <StackPanel Spacing="5">
+                    <TextBlock Classes="step" Text="4 · Pantalla del pulpo" />
+                    <ComboBox Name="ScreenPicker"
+                              MinWidth="0" HorizontalAlignment="Stretch"
+                              FontFamily="Consolas" FontSize="12"
+                              Background="#171324" Foreground="#F1F0FD"
+                              BorderBrush="#76468E" BorderThickness="2" CornerRadius="0" />
+                    <TextBlock Name="ScreenHint" Classes="p"
+                               Text="En 'Todas las pantallas' el pulpo salta en parabola al cruzar de un monitor a otro." />
                 </StackPanel>
 
             </StackPanel>

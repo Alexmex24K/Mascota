@@ -13,6 +13,9 @@ public sealed class AppPrefsData
     public string GlobalHotkey { get; set; } = "Alt+Space";
     public int PomodoroWorkMinutes { get; set; } = 25;
     public int PomodoroBreakMinutes { get; set; } = 5;
+    public bool DesktopCommandsEnabled { get; set; } = true;
+    public bool FileAndCloudCommandsEnabled { get; set; } = true;
+    public bool CliCommandsEnabled { get; set; } = false;
 }
 
 /// <summary>

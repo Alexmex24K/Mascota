@@ -724,14 +724,34 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
 
             json.WriteStartArray("messages");
 
+            // Merge base SystemPrompt with any dynamic system turns (e.g. desktop tools catalog)
+            // into a single leading system message so both Gemini and strict OpenRouter models accept it.
+            var systemParts = new List<string>();
             if (!string.IsNullOrWhiteSpace(_settings.SystemPrompt))
             {
-                WriteMessage(json, "system", _settings.SystemPrompt);
+                systemParts.Add(_settings.SystemPrompt.Trim());
             }
 
             foreach (var turn in context)
             {
-                WriteMessage(json, turn.Role, turn.Content);
+                if (string.Equals(turn.Role, "system", StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrWhiteSpace(turn.Content))
+                {
+                    systemParts.Add(turn.Content.Trim());
+                }
+            }
+
+            if (systemParts.Count > 0)
+            {
+                WriteMessage(json, "system", string.Join("\n\n", systemParts));
+            }
+
+            foreach (var turn in context)
+            {
+                if (!string.Equals(turn.Role, "system", StringComparison.OrdinalIgnoreCase))
+                {
+                    WriteMessage(json, turn.Role, turn.Content);
+                }
             }
 
             if (string.IsNullOrWhiteSpace(imageDataUrl))

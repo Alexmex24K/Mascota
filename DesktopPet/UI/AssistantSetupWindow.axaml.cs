@@ -78,6 +78,9 @@ public partial class AssistantSetupWindow : Window
     private NumericUpDown _pomoWorkInput = null!;
     private NumericUpDown _pomoBreakInput = null!;
     private CheckBox _startupCheck = null!;
+    private CheckBox _desktopCommandsCheck = null!;
+    private CheckBox _fileCloudCommandsCheck = null!;
+    private CheckBox _cliCommandsCheck = null!;
 
     private TextBlock _status = null!;
     private Button _connectButton = null!;
@@ -170,6 +173,9 @@ public partial class AssistantSetupWindow : Window
         _pomoWorkInput = this.FindControl<NumericUpDown>("PomoWorkInput")!;
         _pomoBreakInput = this.FindControl<NumericUpDown>("PomoBreakInput")!;
         _startupCheck = this.FindControl<CheckBox>("StartupCheck")!;
+        _desktopCommandsCheck = this.FindControl<CheckBox>("DesktopCommandsCheck")!;
+        _fileCloudCommandsCheck = this.FindControl<CheckBox>("FileCloudCommandsCheck")!;
+        _cliCommandsCheck = this.FindControl<CheckBox>("CliCommandsCheck")!;
 
         _status = this.FindControl<TextBlock>("StatusText")!;
         _connectButton = this.FindControl<Button>("ConnectButton")!;
@@ -302,6 +308,30 @@ public partial class AssistantSetupWindow : Window
                 SetStatus(err ?? "No se pudo cambiar el inicio con Windows.", ErrorBrush);
             }
         };
+
+        _desktopCommandsCheck.IsCheckedChanged += (_, _) =>
+        {
+            if (_populatingUi) return;
+            _appPrefs.Current.DesktopCommandsEnabled = _desktopCommandsCheck.IsChecked == true;
+            _appPrefs.Save();
+            SetStatus(_appPrefs.Current.DesktopCommandsEnabled ? "Comandos del pulpo activados." : "Comandos del pulpo desactivados.", OkBrush);
+        };
+
+        _fileCloudCommandsCheck.IsCheckedChanged += (_, _) =>
+        {
+            if (_populatingUi) return;
+            _appPrefs.Current.FileAndCloudCommandsEnabled = _fileCloudCommandsCheck.IsChecked == true;
+            _appPrefs.Save();
+            SetStatus(_appPrefs.Current.FileAndCloudCommandsEnabled ? "Gestion de archivos y nube activada (con confirmacion)." : "Gestion de archivos y nube desactivada.", OkBrush);
+        };
+
+        _cliCommandsCheck.IsCheckedChanged += (_, _) =>
+        {
+            if (_populatingUi) return;
+            _appPrefs.Current.CliCommandsEnabled = _cliCommandsCheck.IsChecked == true;
+            _appPrefs.Save();
+            SetStatus(_appPrefs.Current.CliCommandsEnabled ? "Comandos de terminal CLI activados (siempre con confirmacion)." : "Comandos de terminal CLI desactivados.", OkBrush);
+        };
     }
 
     public void ShowSetup()
@@ -319,6 +349,9 @@ public partial class AssistantSetupWindow : Window
             _pomoWorkInput.Value = _appPrefs.Current.PomodoroWorkMinutes;
             _pomoBreakInput.Value = _appPrefs.Current.PomodoroBreakMinutes;
             _startupCheck.IsChecked = _startup.IsEnabled();
+            _desktopCommandsCheck.IsChecked = _appPrefs.Current.DesktopCommandsEnabled;
+            _fileCloudCommandsCheck.IsChecked = _appPrefs.Current.FileAndCloudCommandsEnabled;
+            _cliCommandsCheck.IsChecked = _appPrefs.Current.CliCommandsEnabled;
             RefreshHotkeyDisplay();
             HighlightActiveSkin(_appPrefs.Current.PaletteId);
             UpdateSelectedProviderUi();

@@ -11,7 +11,7 @@
         Topmost="True"
         WindowStartupLocation="CenterScreen"
         Width="590"
-        Height="568">
+        Height="646">
     <Window.Styles>
         <Style Selector="TextBlock.h">
             <Setter Property="FontFamily" Value="Consolas" />
@@ -360,6 +360,18 @@
                         <CheckBox Name="StartupCheck" Classes="pixelCheck"
                                   Content="Iniciar DesktopPet automaticamente al encender Windows" />
                         <TextBlock Classes="p" Text="Se guarda en tu usuario actual (HKCU Run) sin permisos de administrador." />
+                    </StackPanel>
+
+                    <Rectangle Height="2" Fill="{DynamicResource ThemeElevated}" />
+
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="step" Text="4 · Permisos del pulpo sobre el PC" />
+                        <CheckBox Name="DesktopCommandsCheck" Classes="pixelCheck"
+                                  Content="Comandos del asistente (web, apps, ventanas, portapapeles, musica)" />
+                        <CheckBox Name="FileCloudCommandsCheck" Classes="pixelCheck"
+                                  Content="Gestion de archivos, notas y subida a nube (pide confirmacion)" />
+                        <CheckBox Name="CliCommandsCheck" Classes="pixelCheck"
+                                  Content="Comandos avanzados de terminal CLI (siempre pide confirmacion)" />
                     </StackPanel>
                 </StackPanel>
 

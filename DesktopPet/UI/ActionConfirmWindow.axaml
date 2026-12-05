@@ -1,0 +1,89 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:DesktopPet.UI"
+        x:Class="DesktopPet.UI.ActionConfirmWindow"
+        Title="Confirmar accion del pulpo"
+        SystemDecorations="None"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        CanResize="False"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="CenterScreen"
+        Width="470"
+        Height="250">
+    <Window.Styles>
+        <Style Selector="Button.pixelBtn">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Background" Value="{DynamicResource ThemeElevated}" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeLight}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeOutline}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="14,7" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.pixelBtn:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource ThemeShadow}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccent}" />
+        </Style>
+        <Style Selector="Button.pixelPrimary">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Background" Value="{DynamicResource ThemeMain}" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeLight}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeOutline}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="16,7" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.pixelPrimary:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource ThemeShadow}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccent}" />
+        </Style>
+    </Window.Styles>
+
+    <Panel>
+        <ui:PixelPanelCanvas />
+        <DockPanel Margin="6" LastChildFill="True">
+
+            <Border Name="DragHandle" DockPanel.Dock="Top" Background="{DynamicResource ThemeElevated}" Padding="14,9" Cursor="SizeAll">
+                <StackPanel Spacing="2">
+                    <TextBlock Name="TitleText"
+                               FontFamily="Consolas" FontSize="13" FontWeight="Bold"
+                               Foreground="{DynamicResource ThemeAccent}"
+                               Text="CONFIRMAR ACCION DEL PULPO" />
+                    <TextBlock FontFamily="Consolas" FontSize="10"
+                               Foreground="{DynamicResource ThemeMain}"
+                               Text="Revisa el detalle antes de permitirlo · Esc para cancelar" />
+                </StackPanel>
+            </Border>
+
+            <Rectangle DockPanel.Dock="Top" Height="2" Fill="{DynamicResource ThemeOutline}" />
+
+            <Border DockPanel.Dock="Bottom" Background="{DynamicResource ThemeElevated}" Padding="14,9">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+                    <Button Name="CancelButton" Classes="pixelBtn" Content="Cancelar" />
+                    <Button Name="ConfirmButton" Classes="pixelPrimary" Content="Confirmar" />
+                </StackPanel>
+            </Border>
+
+            <Rectangle DockPanel.Dock="Bottom" Height="2" Fill="{DynamicResource ThemeOutline}" />
+
+            <Border Margin="14,12" Background="{DynamicResource ThemeOutline}" BorderBrush="{DynamicResource ThemeElevated}" BorderThickness="2" Padding="10">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <TextBlock Name="DetailText"
+                               FontFamily="Consolas" FontSize="12"
+                               Foreground="{DynamicResource ThemeLight}"
+                               TextWrapping="Wrap"
+                               Text="" />
+                </ScrollViewer>
+            </Border>
+
+        </DockPanel>
+    </Panel>
+</Window>

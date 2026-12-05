@@ -26,6 +26,7 @@ public partial class AssistantInputWindow : Window
 
     private readonly AssistantService _assistant;
     private readonly ReminderPomodoroService _reminders;
+    private readonly ActionConfirmWindow _confirmWindow;
     private readonly AppPrefsStore _appPrefs;
     private readonly PetSettings _settings;
     private readonly ILogger<AssistantInputWindow> _logger;
@@ -62,12 +63,14 @@ public partial class AssistantInputWindow : Window
     public AssistantInputWindow(
         AssistantService assistant,
         ReminderPomodoroService reminders,
+        ActionConfirmWindow confirmWindow,
         AppPrefsStore appPrefs,
         IConfigurationService config,
         ILogger<AssistantInputWindow> logger)
     {
         _assistant = assistant;
         _reminders = reminders;
+        _confirmWindow = confirmWindow;
         _appPrefs = appPrefs;
         _settings = config.Settings;
         _logger = logger;
@@ -229,7 +232,15 @@ public partial class AssistantInputWindow : Window
                 }),
                 cts.Token,
                 includeScreen: forceScreen,
-                fastMode: fastMode);
+                fastMode: fastMode,
+                confirmAsync: req => Dispatcher.UIThread.InvokeAsync(() => _confirmWindow.ConfirmAsync(req)),
+                onToolStatus: status => Dispatcher.UIThread.Post(() =>
+                {
+                    if (!cts.IsCancellationRequested && ReferenceEquals(_inFlight, cts))
+                    {
+                        StreamUpdated?.Invoke(status, "pulpo");
+                    }
+                }));
         }
         catch (OperationCanceledException)
         {

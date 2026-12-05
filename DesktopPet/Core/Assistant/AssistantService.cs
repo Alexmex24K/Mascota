@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using DesktopPet.Core.Actions;
 using DesktopPet.Core.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -31,11 +32,32 @@ public sealed record AssistantAnswer(
 /// </summary>
 public sealed class AssistantService
 {
+    private const int MaxAgentSteps = 4;
+
+    private const string AgentToolsCatalogPrompt =
+        "Tienes acceso a herramientas seguras en el PC Windows del usuario. " +
+        "SOLO si el usuario te pide actuar en su PC, investigar algo actual en internet, leer/buscar/organizar archivos, subir a la nube, manejar ventanas/portapapeles o reproducir musica, emite UNA etiqueta al final con el formato exacto [[TOOL:nombre|{\"clave\":\"valor\"}]] (si es una pregunta normal de conversacion, responde directo sin etiqueta).\n" +
+        "Herramientas disponibles:\n" +
+        "- web_search_read {\"query\":\"...\"} (busca en internet y te devuelve resultados reales para explicar)\n" +
+        "- fetch_webpage {\"url\":\"https://...\"} (lee el contenido de una pagina web)\n" +
+        "- open_url {\"url\":\"https://...\"} (abre una pagina en el navegador del usuario)\n" +
+        "- web_search_open {\"query\":\"...\"} (abre Google en el navegador)\n" +
+        "- spotify_play {\"query\":\"...\"} | youtube_play {\"query\":\"...\"} | media_control {\"action\":\"play|pause|next|prev\"} | volume_control {\"mode\":\"set|up|down|mute|unmute\",\"level\":\"50\"}\n" +
+        "- open_app {\"name\":\"...\"} | open_folder {\"folder\":\"downloads|documents|desktop|pictures|onedrive|wifi|bluetooth|display|sound\"} | compose_email {\"to\":\"...\",\"subject\":\"...\",\"body\":\"...\"}\n" +
+        "- list_windows {} | window_control {\"mode\":\"focus|minimize|maximize\",\"title\":\"...\"}\n" +
+        "- clipboard_read {} | clipboard_write {\"text\":\"...\"}\n" +
+        "- list_directory {\"folder\":\"downloads|documents|desktop|onedrive\"} | find_files {\"query\":\"...\",\"folder\":\"\"} | search_in_files {\"query\":\"...\",\"folder\":\"\"} | read_text_file {\"path\":\"...\"} | reveal_in_explorer {\"path\":\"...\"}\n" +
+        "- write_text_file {\"path\":\"Escritorio/nota.md\",\"content\":\"...\"} | file_organize {\"operation\":\"create_folder|copy|move\",\"source\":\"...\",\"destination\":\"...\"}\n" +
+        "- cloud_upload {\"file\":\"nombre_o_ruta\",\"cloud\":\"OneDrive|Google Drive|Dropbox|Mega\"}\n" +
+        "- system_vitals {} | take_screenshot {} | lock_screen {} | run_cli_command {\"command\":\"...\"}\n" +
+        "Cuando recibas [RESULTADO HERRAMIENTA], usalo para completar el siguiente paso (si hace falta otra herramienta) o dar la respuesta final clara y breve al usuario sin etiquetas.";
+
     private readonly IReadOnlyList<IAssistantProvider> _providers;
     private readonly ConversationStore _store;
     private readonly AssistantSettings _settings;
     private readonly IAnswerLinkValidator _linkValidator;
     private readonly IScreenCaptureService? _screenCapture;
+    private readonly IDesktopActionExecutor? _actionExecutor;
     private readonly ILogger<AssistantService> _logger;
 
     public AssistantService(
@@ -44,13 +66,15 @@ public sealed class AssistantService
         IConfigurationService config,
         IAnswerLinkValidator linkValidator,
         ILogger<AssistantService> logger,
-        IScreenCaptureService? screenCapture = null)
+        IScreenCaptureService? screenCapture = null,
+        IDesktopActionExecutor? actionExecutor = null)
     {
         _providers = providers.ToArray();
         _store = store;
         _settings = config.Settings.Assistant;
         _linkValidator = linkValidator;
         _screenCapture = screenCapture;
+        _actionExecutor = actionExecutor;
         _logger = logger;
 
         var configured = _providers.Where(p => p.IsConfigured).Select(p => p.Name).ToArray();
@@ -136,13 +160,35 @@ public sealed class AssistantService
         Action<string, string>? onPartialAnswer,
         CancellationToken token,
         bool includeScreen = false,
-        bool fastMode = false)
+        bool fastMode = false,
+        Func<ActionConfirmationRequest, Task<bool>>? confirmAsync = null,
+        Action<string>? onToolStatus = null)
     {
         var started = DateTime.UtcNow;
         prompt = prompt.Trim();
         if (prompt.Length == 0)
         {
             return new AssistantAnswer(false, "No escribiste nada.", null);
+        }
+
+        // Fast-path 0 ms local execution for direct unambiguous Windows commands (Spotify, YouTube,
+        // volume, media, apps, windows, vitals, screenshots, lock screen) without spending an API call.
+        if (_actionExecutor is { CommandsEnabled: true })
+        {
+            var localAction = DesktopCommandParser.ParseLocal(prompt);
+            if (localAction is not null)
+            {
+                onToolStatus?.Invoke(_actionExecutor.GetProgressLabel(localAction));
+                var localResult = await _actionExecutor.ExecuteAsync(localAction, confirmAsync, token);
+                var elapsedLocal = (DateTime.UtcNow - started).TotalSeconds;
+                return new AssistantAnswer(
+                    Ok: localResult.Ok || localResult.UserCancelled,
+                    Text: localResult.Summary,
+                    ProviderName: "pulpo",
+                    Question: prompt,
+                    LinkWasVerified: true,
+                    ElapsedSeconds: elapsedLocal);
+            }
         }
 
         if (!IsUsable)
@@ -160,9 +206,108 @@ public sealed class AssistantService
             }
         }
 
-        var context = _store.RecentContext(_settings.ContextTurns, _settings.ContextCharBudget);
-        _logger.LogDebug("Streaming ask with {Count} remembered messages (screen={HasScreen}, fast={Fast})", context.Count, imageDataUrl is not null, fastMode);
+        var workingContext = new List<ChatTurn>(_store.RecentContext(_settings.ContextTurns, _settings.ContextCharBudget));
+        var toolsEnabled = _actionExecutor is { CommandsEnabled: true };
+        if (toolsEnabled)
+        {
+            workingContext.Insert(0, new ChatTurn("system", AgentToolsCatalogPrompt, DateTime.UtcNow));
+        }
 
+        var currentPrompt = prompt;
+        string? currentImage = imageDataUrl;
+        string? lastProviderName = null;
+        var executedSteps = new List<string>();
+
+        for (var step = 0; step < MaxAgentSteps; step++)
+        {
+            var (ok, rawAnswer, providerName, failures) = await AskProvidersStreamOnceAsync(
+                workingContext,
+                currentPrompt,
+                currentImage,
+                onPartialAnswer,
+                token,
+                fastMode);
+
+            if (!ok || rawAnswer is null)
+            {
+                if (executedSteps.Count > 0)
+                {
+                    return new AssistantAnswer(true, string.Join("\n", executedSteps), lastProviderName ?? "pulpo", prompt, LinkWasVerified: true, ElapsedSeconds: (DateTime.UtcNow - started).TotalSeconds);
+                }
+
+                _logger.LogWarning("No provider answered. {Failures}", string.Join(" | ", failures));
+                return new AssistantAnswer(false, "No pude responder ahora mismo. Inténtalo en un momento.", null);
+            }
+
+            lastProviderName = providerName;
+            currentImage = null; // Attach screenshot only on step 0.
+
+            var cleanedText = DesktopCommandParser.ExtractAiToolCall(rawAnswer, out var toolAction);
+            if (!toolsEnabled || toolAction is null || _actionExecutor is null)
+            {
+                return FinalizeStreamedAnswer(prompt, cleanedText.Length > 0 ? cleanedText : rawAnswer, providerName!, started);
+            }
+
+            // Execute the requested tool and feed its observation back if the AI needs to inspect/explain it.
+            onToolStatus?.Invoke(_actionExecutor.GetProgressLabel(toolAction));
+            var toolResult = await _actionExecutor.ExecuteAsync(toolAction, confirmAsync, token);
+            executedSteps.Add(toolResult.Summary);
+
+            if (toolResult.UserCancelled)
+            {
+                return FinalizeStreamedAnswer(prompt, toolResult.Summary, "pulpo", started);
+            }
+
+            // Single-step fire-and-forget actions with an already-written user reply finish in 1 round-trip!
+            if (cleanedText.Length > 0 && IsFireAndForget(toolAction.Kind) && toolResult.Ok)
+            {
+                return FinalizeStreamedAnswer(prompt, cleanedText, providerName!, started);
+            }
+
+            if (step == MaxAgentSteps - 1)
+            {
+                var finalMsg = cleanedText.Length > 0 ? $"{cleanedText}\n{toolResult.Summary}" : toolResult.Summary;
+                return FinalizeStreamedAnswer(prompt, finalMsg, providerName!, started);
+            }
+
+            // Continue the multi-step reasoning loop with the real tool observation.
+            workingContext.Add(ChatTurn.FromUser(currentPrompt));
+            workingContext.Add(ChatTurn.FromAssistant(rawAnswer));
+            var observation = string.IsNullOrWhiteSpace(toolResult.ObservationForAi) ? toolResult.Summary : toolResult.ObservationForAi;
+            currentPrompt = $"[RESULTADO HERRAMIENTA {toolAction.Kind} | ok={toolResult.Ok}]\n{observation}\n\nSi necesitas otra herramienta para completar la peticion, emítela ahora; si ya tienes todo, responde claramente al usuario sin ninguna etiqueta [[TOOL:...]].";
+        }
+
+        return FinalizeStreamedAnswer(prompt, string.Join("\n", executedSteps), lastProviderName ?? "pulpo", started);
+    }
+
+    private AssistantAnswer FinalizeStreamedAnswer(string originalPrompt, string finalAnswer, string providerName, DateTime started)
+    {
+        var elapsed = (DateTime.UtcNow - started).TotalSeconds;
+        _logger.LogInformation("{Provider} completed answer ({Chars} chars in {Sec:F2}s)", providerName, finalAnswer.Length, elapsed);
+        _store.Append(ChatTurn.FromUser(originalPrompt));
+        _store.Append(ChatTurn.FromAssistant(finalAnswer));
+
+        var (body, candidateLink) = AnswerLinks.Extract(finalAnswer);
+        var displayText = body.Length > 0 ? body : finalAnswer.Trim();
+        return new AssistantAnswer(
+            Ok: true,
+            Text: displayText,
+            ProviderName: providerName,
+            Question: originalPrompt,
+            VerifiedLink: null,
+            LinkWasVerified: candidateLink is null,
+            PendingLink: candidateLink,
+            ElapsedSeconds: elapsed);
+    }
+
+    private async Task<(bool Ok, string? Answer, string? ProviderName, List<string> Failures)> AskProvidersStreamOnceAsync(
+        IReadOnlyList<ChatTurn> context,
+        string prompt,
+        string? imageDataUrl,
+        Action<string, string>? onPartialAnswer,
+        CancellationToken token,
+        bool fastMode)
+    {
         var failures = new List<string>();
 
         foreach (var provider in _providers)
@@ -173,31 +318,22 @@ public sealed class AssistantService
                 context,
                 prompt,
                 imageDataUrl,
-                partial => onPartialAnswer?.Invoke(partial, provider.Name),
+                partial =>
+                {
+                    if (onPartialAnswer is null) return;
+                    var visible = DesktopCommandParser.StripLiveToolTag(partial);
+                    if (!string.IsNullOrWhiteSpace(visible))
+                    {
+                        onPartialAnswer(visible, provider.Name);
+                    }
+                },
                 token,
                 fastMode);
 
             switch (result.Outcome)
             {
                 case AskOutcome.Answered when result.Answer is not null:
-                {
-                    var elapsed = (DateTime.UtcNow - started).TotalSeconds;
-                    _logger.LogInformation("{Provider} streamed answer ({Chars} chars in {Sec:F2}s)", provider.Name, result.Answer.Length, elapsed);
-                    _store.Append(ChatTurn.FromUser(prompt));
-                    _store.Append(ChatTurn.FromAssistant(result.Answer));
-
-                    var (body, candidateLink) = AnswerLinks.Extract(result.Answer);
-                    var displayText = body.Length > 0 ? body : result.Answer.Trim();
-                    return new AssistantAnswer(
-                        Ok: true,
-                        Text: displayText,
-                        ProviderName: provider.Name,
-                        Question: prompt,
-                        VerifiedLink: null,
-                        LinkWasVerified: candidateLink is null,
-                        PendingLink: candidateLink,
-                        ElapsedSeconds: elapsed);
-                }
+                    return (true, result.Answer, provider.Name, failures);
 
                 case AskOutcome.NotConfigured:
                     break;
@@ -209,9 +345,22 @@ public sealed class AssistantService
             }
         }
 
-        _logger.LogWarning("No provider answered. {Failures}", string.Join(" | ", failures));
-        return new AssistantAnswer(false, "No pude responder ahora mismo. Inténtalo en un momento.", null);
+        return (false, null, null, failures);
     }
+
+    private static bool IsFireAndForget(DesktopActionKind kind) => kind is
+        DesktopActionKind.SpotifyPlay or
+        DesktopActionKind.YoutubePlay or
+        DesktopActionKind.MediaControl or
+        DesktopActionKind.VolumeControl or
+        DesktopActionKind.OpenApp or
+        DesktopActionKind.OpenFolder or
+        DesktopActionKind.OpenUrl or
+        DesktopActionKind.WebSearchOpen or
+        DesktopActionKind.ComposeEmail or
+        DesktopActionKind.RevealInExplorer or
+        DesktopActionKind.LockScreen or
+        DesktopActionKind.TakeScreenshot;
 
     public async Task<AssistantAnswer> AskAsync(string prompt, CancellationToken token, bool includeScreen = false)
     {

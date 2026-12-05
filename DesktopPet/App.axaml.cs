@@ -10,6 +10,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
+using DesktopPet.Core.Actions;
 using DesktopPet.Core.Animation;
 using DesktopPet.Core.Audio;
 using DesktopPet.Core.Behaviour;
@@ -234,6 +235,7 @@ public partial class App : Application
             var mediaWatcher = _serviceProvider!.GetRequiredService<IMediaInfoService>();
             var appPrefs = _serviceProvider!.GetRequiredService<AppPrefsStore>();
             var mainWindow = _serviceProvider!.GetRequiredService<MainWindow>();
+            _serviceProvider!.GetRequiredService<WindowsDesktopActionExecutor>().TopLevelProvider = () => mainWindow;
 
             setup.PaletteSelected += palette =>
             {
@@ -462,6 +464,14 @@ public partial class App : Application
 
         services.AddSingleton<IAnswerLinkValidator, AnswerLinkValidator>();
         services.AddSingleton<IScreenCaptureService, Win32ScreenCaptureService>();
+        services.AddSingleton<WindowsAudioControl>();
+        services.AddSingleton<WindowsMediaControl>();
+        services.AddSingleton<WindowsWindowManager>();
+        services.AddSingleton<WebResearchService>();
+        services.AddSingleton<CloudAndFileService>();
+        services.AddSingleton<WindowsDesktopActionExecutor>();
+        services.AddSingleton<IDesktopActionExecutor>(sp => sp.GetRequiredService<WindowsDesktopActionExecutor>());
+        services.AddSingleton<ActionConfirmWindow>();
         services.AddSingleton<AssistantService>();
         services.AddSingleton<AssistantInputWindow>();
         services.AddSingleton<AssistantBubbleWindow>();

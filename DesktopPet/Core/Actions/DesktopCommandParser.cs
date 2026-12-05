@@ -21,11 +21,19 @@ public static class DesktopCommandParser
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly Regex SpotifyQueryRegex = new(
-        @"^(?:busca(?:me)?|pon(?:me)?|reproduce|escucha(?:r)?|play)\s+(?<q>.+?)\s+en\s+spotify(?:\s+y\s+(?:reproducelo|reproducela|ponlo|ponla|play))?[.!?]*$",
+        @"^(?:busca(?:me)?|pon(?:me)?|reproduce|escucha(?:r)?|coloca(?:me)?|play)\s+(?<q>.+?)\s+en\s+spotify(?:\s+y\s+(?:reproducelo|reproducela|ponlo|ponla|play))?[.!?]*$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex SpotifyInvertedRegex = new(
+        @"^(?:busca(?:me)?|pon(?:me)?|reproduce|escucha(?:r)?|coloca(?:me)?|play)\s+en\s+(?:mi\s+)?spotify\s+(?<q>.+?)[.!?]*$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly Regex YoutubeQueryRegex = new(
-        @"^(?:busca(?:me)?|pon(?:me)?|reproduce|abre|play)\s+(?<q>.+?)\s+en\s+youtube(?:\s+y\s+(?:reproducelo|reproducela|ponlo|ponla|play))?[.!?]*$",
+        @"^(?:busca(?:me)?|pon(?:me)?|reproduce|abre|coloca(?:me)?|play)\s+(?<q>.+?)\s+en\s+youtube(?:\s+y\s+(?:reproducelo|reproducela|ponlo|ponla|play))?[.!?]*$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex YoutubeInvertedRegex = new(
+        @"^(?:busca(?:me)?|pon(?:me)?|reproduce|abre|coloca(?:me)?|play)\s+en\s+(?:mi\s+)?youtube\s+(?<q>.+?)[.!?]*$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly Regex GoogleSearchRegex = new(
@@ -40,9 +48,12 @@ public static class DesktopCommandParser
         @"^(?<verb>minimiza|maximiza|enfoca|trae\s+al\s+frente|muestra)\s+(?:el\s+|la\s+)?(?<target>.+?)[.!?]*$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+    // Tolerates all common LLM tool-tag variants while preserving single ']' inside JSON values:
+    // [[TOOL:name|{"k":"v"}]], [[TOOL:name{"k":"v"}]], [[TOOL:name {"k":"v"}]],
+    // [[TOOL:name:{"k":"v"}]], [[TOOL:name|plain arg]], and single-bracket [TOOL:name|...].
     private static readonly Regex ToolTagRegex = new(
-        @"\[\[TOOL:(?<name>[a-zA-Z0-9_]+)(?:\|(?<payload>[\s\S]*?))?\]\]",
-        RegexOptions.Compiled);
+        @"\[\[\s*TOOL\s*:\s*(?<name>[a-zA-Z0-9_]+)(?:\s*(?:\||:|\s)\s*(?<payload>[\s\S]*?)|(?<payload>\{[\s\S]*?\}))?\s*\]\]|\[\s*TOOL\s*:\s*(?<name>[a-zA-Z0-9_]+)(?:\s*(?:\||:|\s)\s*(?<payload>[^\]]*?)|(?<payload>\{[^\]]*?\}))?\s*\]",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly Dictionary<string, string> KnownFolderAliases = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -105,36 +116,49 @@ public static class DesktopCommandParser
             return null;
         }
 
-        // 1. Spotify / YouTube direct play
+        // 1. Spotify / YouTube direct play (both word orders)
         var sp = SpotifyQueryRegex.Match(norm);
+        if (!sp.Success) sp = SpotifyInvertedRegex.Match(norm);
         if (sp.Success)
         {
             return new DesktopAction(DesktopActionKind.SpotifyPlay, sp.Groups["q"].Value.Trim());
         }
 
         var yt = YoutubeQueryRegex.Match(norm);
+        if (!yt.Success) yt = YoutubeInvertedRegex.Match(norm);
         if (yt.Success)
         {
             return new DesktopAction(DesktopActionKind.YoutubePlay, yt.Groups["q"].Value.Trim());
         }
 
-        // 2. Native SMTC media control
-        if (norm is "pausa" or "pausa la musica" or "pausar" or "pausar musica" or "deten la musica" or "para la musica" or "pause")
+        // 2. Native SMTC media control (flexible phrasing including "en mi spotify", "la musica", etc.)
+        if (norm is "pausa" or "pausar" or "pause" ||
+            norm.StartsWith("pausa la musica") || norm.StartsWith("pausar la musica") ||
+            norm.StartsWith("pausa spotify") || norm.StartsWith("pausa mi spotify") ||
+            norm.StartsWith("deten la musica") || norm.StartsWith("para la musica"))
         {
             return new DesktopAction(DesktopActionKind.MediaControl, "pause");
         }
 
-        if (norm is "reproduce" or "play" or "reanuda" or "reanuda la musica" or "pon play" or "continua la musica" or "resume")
+        if (norm is "reproduce" or "play" or "reanuda" or "resume" ||
+            norm.StartsWith("reanuda la musica") || norm.StartsWith("pon play") ||
+            norm.StartsWith("continua la musica") || norm.StartsWith("reproduce la musica"))
         {
             return new DesktopAction(DesktopActionKind.MediaControl, "play");
         }
 
-        if (norm is "siguiente" or "siguiente cancion" or "cambia de cancion" or "pasa la cancion" or "next" or "next song")
+        if (norm is "siguiente" or "next" or "next song" ||
+            norm.Contains("siguiente cancion") || norm.Contains("cambia de cancion") ||
+            norm.Contains("cambia la cancion") || norm.Contains("pasa la cancion") ||
+            norm.Contains("pasa de cancion") || norm.Contains("pasar de cancion") ||
+            norm.Contains("siguiente tema"))
         {
             return new DesktopAction(DesktopActionKind.MediaControl, "next");
         }
 
-        if (norm is "anterior" or "cancion anterior" or "regresa la cancion" or "previous" or "prev")
+        if (norm is "anterior" or "previous" or "prev" ||
+            norm.Contains("cancion anterior") || norm.Contains("regresa la cancion") ||
+            norm.Contains("vuelve a la cancion anterior") || norm.Contains("tema anterior"))
         {
             return new DesktopAction(DesktopActionKind.MediaControl, "prev");
         }
@@ -240,36 +264,41 @@ public static class DesktopCommandParser
     }
 
     /// <summary>
-    /// Extracts a structured <c>[[TOOL:name|payload]]</c> directive emitted by the AI model, returning
-    /// the clean user-facing text with all tool tags removed.
+    /// Extracts one or more structured <c>[[TOOL:name|payload]]</c> directives emitted by the AI
+    /// model (tolerating missing pipe/space/colon variants), returning the clean user-facing text.
     /// </summary>
     public static string ExtractAiToolCall(string rawReply, out DesktopAction? action)
     {
-        action = null;
+        var cleaned = ExtractAiToolCalls(rawReply, out var actions);
+        action = actions.Count > 0 ? actions[0] : null;
+        return cleaned;
+    }
+
+    public static string ExtractAiToolCalls(string rawReply, out IReadOnlyList<DesktopAction> actions)
+    {
+        var list = new List<DesktopAction>();
+        actions = list;
         if (string.IsNullOrWhiteSpace(rawReply))
         {
             return string.Empty;
         }
 
-        var match = ToolTagRegex.Match(rawReply);
-        if (!match.Success)
+        foreach (Match match in ToolTagRegex.Matches(rawReply))
         {
-            return rawReply.Trim();
-        }
-
-        var toolName = match.Groups["name"].Value.Trim();
-        var payload = match.Groups["payload"].Value.Trim();
-        if (TryMapToolName(toolName, out var kind))
-        {
-            var dict = ParsePayloadParams(payload, out var primaryArg);
-            action = new DesktopAction(kind, primaryArg, dict);
+            var toolName = match.Groups["name"].Value.Trim();
+            var payload = match.Groups["payload"].Value.Trim();
+            if (TryMapToolName(toolName, out var kind))
+            {
+                var dict = ParsePayloadParams(payload, out var primaryArg);
+                list.Add(new DesktopAction(kind, primaryArg, dict));
+            }
         }
 
         var cleaned = ToolTagRegex.Replace(rawReply, string.Empty).Trim();
         return cleaned;
     }
 
-    /// <summary>Hides complete or partial <c>[[TOOL:...</c> directives while streaming so internal syntax never flashes on screen.</summary>
+    /// <summary>Hides complete or partial <c>[[TOOL:...</c> / <c>[TOOL:...</c> directives while streaming so internal syntax never flashes on screen.</summary>
     public static string StripLiveToolTag(string partialText)
     {
         if (string.IsNullOrEmpty(partialText))
@@ -279,12 +308,16 @@ public static class DesktopCommandParser
 
         var withoutComplete = ToolTagRegex.Replace(partialText, string.Empty);
         var openIdx = withoutComplete.IndexOf("[[TOOL", StringComparison.OrdinalIgnoreCase);
+        if (openIdx < 0)
+        {
+            openIdx = withoutComplete.IndexOf("[TOOL", StringComparison.OrdinalIgnoreCase);
+        }
+
         if (openIdx >= 0)
         {
             return withoutComplete[..openIdx].TrimEnd();
         }
 
-        // Also guard against trailing "[[" just starting to stream
         if (withoutComplete.EndsWith("[[", StringComparison.Ordinal))
         {
             return withoutComplete[..^2].TrimEnd();

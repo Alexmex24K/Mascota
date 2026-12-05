@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using DesktopPet.Core.Actions;
@@ -107,6 +108,17 @@ public sealed class DesktopActionsTests
         Assert.Equal(DesktopActionKind.OpenFolder, folder!.Kind);
         Assert.Equal("downloads", folder.Argument);
 
+        // Inverted word order & natural Spanish phrasing from real user sessions
+        var spInv = DesktopCommandParser.ParseLocal("REPRODUCE EN SPOTIFY DJ FABI ES DECIR LA IA DE SPOTIFY");
+        Assert.NotNull(spInv);
+        Assert.Equal(DesktopActionKind.SpotifyPlay, spInv!.Kind);
+        Assert.Contains("dj fabi", spInv.Argument);
+
+        var skipSpotify = DesktopCommandParser.ParseLocal("Pasa de cancion en mi spotify");
+        Assert.NotNull(skipSpotify);
+        Assert.Equal(DesktopActionKind.MediaControl, skipSpotify!.Kind);
+        Assert.Equal("next", skipSpotify.Argument);
+
         // Info questions and multi-step requests MUST go to the AI agent, not local fast-path
         Assert.Null(DesktopCommandParser.ParseLocal("¿Qué es Spotify?"));
         Assert.Null(DesktopCommandParser.ParseLocal("Busca Docker en internet y explícame lo básico"));
@@ -123,9 +135,62 @@ public sealed class DesktopActionsTests
         Assert.Equal(DesktopActionKind.WebSearchRead, action!.Kind);
         Assert.Equal("novedades dotnet 9", action.GetParam("query"));
 
+        // Exact LLM formatting variants seen in real Gemini responses (missing pipe, space, colon, single brackets, brackets in JSON)
+        var noPipe = DesktopCommandParser.ExtractAiToolCall("Poniendo a DJ Fabi.\n[[TOOL:spotify_play{\"query\":\"DJ Fabi\"}]]", out var a1);
+        Assert.Equal("Poniendo a DJ Fabi.", noPipe);
+        Assert.NotNull(a1);
+        Assert.Equal(DesktopActionKind.SpotifyPlay, a1!.Kind);
+        Assert.Equal("DJ Fabi", a1.GetParam("query"));
+
+        var withSpace = DesktopCommandParser.ExtractAiToolCall("Buscando. [[TOOL:spotify_play {\"query\":\"Jose [En Vivo]\"}]]", out var a2);
+        Assert.Equal("Buscando.", withSpace);
+        Assert.NotNull(a2);
+        Assert.Equal("Jose [En Vivo]", a2!.GetParam("query"));
+
+        var singleBracket = DesktopCommandParser.ExtractAiToolCall("Listo [TOOL:volume_control|{\"mode\":\"set\",\"level\":\"50\"}]", out var a3);
+        Assert.Equal("Listo", singleBracket);
+        Assert.NotNull(a3);
+        Assert.Equal(DesktopActionKind.VolumeControl, a3!.Kind);
+        Assert.Equal("50", a3.GetParam("level"));
+
+        var multiClean = DesktopCommandParser.ExtractAiToolCalls(
+            "Hecho [[TOOL:open_url|{\"url\":\"https://docs.docker.com\"}]] [[TOOL:volume_control{\"mode\":\"down\"}]]",
+            out var many);
+        Assert.Equal("Hecho", multiClean);
+        Assert.Equal(2, many.Count);
+        Assert.Equal(DesktopActionKind.OpenUrl, many[0].Kind);
+        Assert.Equal(DesktopActionKind.VolumeControl, many[1].Kind);
+
         // Live streaming hides partial tool tag before closing brackets arrive
         Assert.Equal("Buscando", DesktopCommandParser.StripLiveToolTag("Buscando [[TOOL:web_search_read|{\"que"));
+        Assert.Equal("Buscando", DesktopCommandParser.StripLiveToolTag("Buscando [TOOL:spotify_play{\"que"));
         Assert.Equal("Listo", DesktopCommandParser.StripLiveToolTag("Listo [["));
+    }
+
+    [Fact]
+    public async Task RealWindowsServices_AudioWindowsVitalsAndWebResearch_WorkEndToEnd()
+    {
+        // 1. Native Core Audio COM status read
+        var audio = new WindowsAudioControl();
+        var (audioOk, volPct, _) = audio.ReadStatus();
+        Assert.True(audioOk);
+        Assert.InRange(volPct, 0, 100);
+
+        // 2. Native Win32 window listing & system vitals
+        var winMgr = new WindowsWindowManager();
+        var clouds = new CloudAndFileService().DetectSyncedClouds();
+        var vitals = winMgr.BuildSystemVitalsSummary(clouds);
+        Assert.Contains("RAM:", vitals);
+        Assert.Contains("Hora:", vitals);
+
+        // 3. Real web search API (Wikipedia + DDG JSON) & YouTube first-video resolver
+        using var http = new HttpClient();
+        var web = new WebResearchService(http, NullLogger<WebResearchService>.Instance);
+        var searchText = await web.SearchWebAsync("Docker", CancellationToken.None);
+        Assert.Contains("http", searchText, StringComparison.OrdinalIgnoreCase);
+
+        var ytUrl = await web.ResolveFirstYoutubeVideoUrlAsync("jose jose el triste", CancellationToken.None);
+        Assert.StartsWith("https://www.youtube.com/watch?v=", ytUrl);
     }
 
     [Fact]

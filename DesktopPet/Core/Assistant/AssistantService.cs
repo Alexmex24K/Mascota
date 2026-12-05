@@ -36,21 +36,20 @@ public sealed class AssistantService
 
     private const string AgentToolsCatalogPrompt =
         "Tienes acceso a herramientas seguras en el PC Windows del usuario. " +
-        "SOLO si el usuario te pide actuar en su PC, investigar algo actual en internet, leer/buscar/organizar archivos, subir a la nube, manejar ventanas/portapapeles o reproducir musica, emite UNA etiqueta al final con el formato exacto [[TOOL:nombre|{\"clave\":\"valor\"}]] (si es una pregunta normal de conversacion, responde directo sin etiqueta).\n" +
-        "Herramientas disponibles:\n" +
-        "- web_search_read {\"query\":\"...\"} (busca en internet y te devuelve resultados reales para explicar)\n" +
-        "- fetch_webpage {\"url\":\"https://...\"} (lee el contenido de una pagina web)\n" +
-        "- open_url {\"url\":\"https://...\"} (abre una pagina en el navegador del usuario)\n" +
-        "- web_search_open {\"query\":\"...\"} (abre Google en el navegador)\n" +
-        "- spotify_play {\"query\":\"...\"} | youtube_play {\"query\":\"...\"} | media_control {\"action\":\"play|pause|next|prev\"} | volume_control {\"mode\":\"set|up|down|mute|unmute\",\"level\":\"50\"}\n" +
-        "- open_app {\"name\":\"...\"} | open_folder {\"folder\":\"downloads|documents|desktop|pictures|onedrive|wifi|bluetooth|display|sound\"} | compose_email {\"to\":\"...\",\"subject\":\"...\",\"body\":\"...\"}\n" +
-        "- list_windows {} | window_control {\"mode\":\"focus|minimize|maximize\",\"title\":\"...\"}\n" +
-        "- clipboard_read {} | clipboard_write {\"text\":\"...\"}\n" +
-        "- list_directory {\"folder\":\"downloads|documents|desktop|onedrive\"} | find_files {\"query\":\"...\",\"folder\":\"\"} | search_in_files {\"query\":\"...\",\"folder\":\"\"} | read_text_file {\"path\":\"...\"} | reveal_in_explorer {\"path\":\"...\"}\n" +
-        "- write_text_file {\"path\":\"Escritorio/nota.md\",\"content\":\"...\"} | file_organize {\"operation\":\"create_folder|copy|move\",\"source\":\"...\",\"destination\":\"...\"}\n" +
-        "- cloud_upload {\"file\":\"nombre_o_ruta\",\"cloud\":\"OneDrive|Google Drive|Dropbox|Mega\"}\n" +
-        "- system_vitals {} | take_screenshot {} | lock_screen {} | run_cli_command {\"command\":\"...\"}\n" +
-        "Cuando recibas [RESULTADO HERRAMIENTA], usalo para completar el siguiente paso (si hace falta otra herramienta) o dar la respuesta final clara y breve al usuario sin etiquetas.";
+        "SOLO si el usuario te pide actuar en su PC, investigar algo actual en internet, leer/buscar/organizar archivos, subir a la nube, manejar ventanas/portapapeles o reproducir musica, emite UNA etiqueta exacta al final con barra vertical | entre el nombre y el JSON: [[TOOL:nombre|{\"clave\":\"valor\"}]] (si es conversacion normal, responde sin etiqueta).\n" +
+        "Ejemplos exactos:\n" +
+        "- [[TOOL:web_search_read|{\"query\":\"que es docker\"}]]\n" +
+        "- [[TOOL:fetch_webpage|{\"url\":\"https://...\"}]]\n" +
+        "- [[TOOL:open_url|{\"url\":\"https://...\"}]] | [[TOOL:web_search_open|{\"query\":\"...\"}]]\n" +
+        "- [[TOOL:spotify_play|{\"query\":\"Jose Jose\"}]] | [[TOOL:youtube_play|{\"query\":\"lofi\"}]] | [[TOOL:media_control|{\"action\":\"play|pause|next|prev\"}]] | [[TOOL:volume_control|{\"mode\":\"set|up|down|mute|unmute\",\"level\":\"50\"}]]\n" +
+        "- [[TOOL:open_app|{\"name\":\"chrome\"}]] | [[TOOL:open_folder|{\"folder\":\"downloads|documents|desktop|pictures|onedrive|wifi|bluetooth|display|sound\"}]] | [[TOOL:compose_email|{\"to\":\"...\",\"subject\":\"...\",\"body\":\"...\"}]]\n" +
+        "- [[TOOL:list_windows|{}]] | [[TOOL:window_control|{\"mode\":\"focus|minimize|maximize\",\"title\":\"chrome\"}]]\n" +
+        "- [[TOOL:clipboard_read|{}]] | [[TOOL:clipboard_write|{\"text\":\"...\"}]]\n" +
+        "- [[TOOL:list_directory|{\"folder\":\"downloads\"}]] | [[TOOL:find_files|{\"query\":\"informe\",\"folder\":\"\"}]] | [[TOOL:search_in_files|{\"query\":\"factura\",\"folder\":\"documents\"}]] | [[TOOL:read_text_file|{\"path\":\"...\"}]] | [[TOOL:reveal_in_explorer|{\"path\":\"...\"}]]\n" +
+        "- [[TOOL:write_text_file|{\"path\":\"Escritorio/nota.md\",\"content\":\"...\"}]] | [[TOOL:file_organize|{\"operation\":\"create_folder|copy|move\",\"source\":\"...\",\"destination\":\"...\"}]]\n" +
+        "- [[TOOL:cloud_upload|{\"file\":\"informe.pdf\",\"cloud\":\"OneDrive|Google Drive|Dropbox|Mega\"}]]\n" +
+        "- [[TOOL:system_vitals|{}]] | [[TOOL:take_screenshot|{}]] | [[TOOL:lock_screen|{}]] | [[TOOL:run_cli_command|{\"command\":\"...\"}]]\n" +
+        "Cuando recibas [RESULTADO HERRAMIENTA], usalo para encadenar otro paso si falta o dar la respuesta final breve sin ninguna etiqueta [[TOOL:...]].";
 
     private readonly IReadOnlyList<IAssistantProvider> _providers;
     private readonly ConversationStore _store;
@@ -242,39 +241,53 @@ public sealed class AssistantService
             lastProviderName = providerName;
             currentImage = null; // Attach screenshot only on step 0.
 
-            var cleanedText = DesktopCommandParser.ExtractAiToolCall(rawAnswer, out var toolAction);
-            if (!toolsEnabled || toolAction is null || _actionExecutor is null)
+            var cleanedText = DesktopCommandParser.ExtractAiToolCalls(rawAnswer, out var toolActions);
+            if (!toolsEnabled || toolActions.Count == 0 || _actionExecutor is null)
             {
-                return FinalizeStreamedAnswer(prompt, cleanedText.Length > 0 ? cleanedText : rawAnswer, providerName!, started);
+                return FinalizeStreamedAnswer(prompt, cleanedText.Length > 0 ? cleanedText : DesktopCommandParser.StripLiveToolTag(rawAnswer), providerName!, started);
             }
 
-            // Execute the requested tool and feed its observation back if the AI needs to inspect/explain it.
-            onToolStatus?.Invoke(_actionExecutor.GetProgressLabel(toolAction));
-            var toolResult = await _actionExecutor.ExecuteAsync(toolAction, confirmAsync, token);
-            executedSteps.Add(toolResult.Summary);
-
-            if (toolResult.UserCancelled)
+            // Execute all emitted tools in sequence (usually 1, occasionally 2 chained like open_url + volume).
+            var stepObservations = new List<string>();
+            var allFireAndForgetOk = true;
+            foreach (var toolAction in toolActions)
             {
-                return FinalizeStreamedAnswer(prompt, toolResult.Summary, "pulpo", started);
+                onToolStatus?.Invoke(_actionExecutor.GetProgressLabel(toolAction));
+                var toolResult = await _actionExecutor.ExecuteAsync(toolAction, confirmAsync, token);
+                executedSteps.Add(toolResult.Summary);
+
+                if (toolResult.UserCancelled)
+                {
+                    return FinalizeStreamedAnswer(prompt, toolResult.Summary, "pulpo", started);
+                }
+
+                if (!IsFireAndForget(toolAction.Kind) || !toolResult.Ok)
+                {
+                    allFireAndForgetOk = false;
+                }
+
+                var obs = string.IsNullOrWhiteSpace(toolResult.ObservationForAi) ? toolResult.Summary : toolResult.ObservationForAi;
+                stepObservations.Add($"[RESULTADO HERRAMIENTA {toolAction.Kind} | ok={toolResult.Ok}]\n{obs}");
             }
 
             // Single-step fire-and-forget actions with an already-written user reply finish in 1 round-trip!
-            if (cleanedText.Length > 0 && IsFireAndForget(toolAction.Kind) && toolResult.Ok)
+            if (cleanedText.Length > 0 && allFireAndForgetOk)
             {
                 return FinalizeStreamedAnswer(prompt, cleanedText, providerName!, started);
             }
 
             if (step == MaxAgentSteps - 1)
             {
-                var finalMsg = cleanedText.Length > 0 ? $"{cleanedText}\n{toolResult.Summary}" : toolResult.Summary;
+                var summaryText = string.Join("\n", executedSteps);
+                var finalMsg = cleanedText.Length > 0 ? $"{cleanedText}\n{summaryText}" : summaryText;
                 return FinalizeStreamedAnswer(prompt, finalMsg, providerName!, started);
             }
 
-            // Continue the multi-step reasoning loop with the real tool observation.
+            // Continue the multi-step reasoning loop with the real tool observation(s).
             workingContext.Add(ChatTurn.FromUser(currentPrompt));
             workingContext.Add(ChatTurn.FromAssistant(rawAnswer));
-            var observation = string.IsNullOrWhiteSpace(toolResult.ObservationForAi) ? toolResult.Summary : toolResult.ObservationForAi;
-            currentPrompt = $"[RESULTADO HERRAMIENTA {toolAction.Kind} | ok={toolResult.Ok}]\n{observation}\n\nSi necesitas otra herramienta para completar la peticion, emítela ahora; si ya tienes todo, responde claramente al usuario sin ninguna etiqueta [[TOOL:...]].";
+            currentPrompt = string.Join("\n\n", stepObservations) +
+                "\n\nSi necesitas otra herramienta para completar la peticion, emitela ahora con [[TOOL:nombre|{...}]]; si ya tienes todo, responde claramente al usuario sin ninguna etiqueta [[TOOL:...]].";
         }
 
         return FinalizeStreamedAnswer(prompt, string.Join("\n", executedSteps), lastProviderName ?? "pulpo", started);
@@ -283,12 +296,15 @@ public sealed class AssistantService
     private AssistantAnswer FinalizeStreamedAnswer(string originalPrompt, string finalAnswer, string providerName, DateTime started)
     {
         var elapsed = (DateTime.UtcNow - started).TotalSeconds;
-        _logger.LogInformation("{Provider} completed answer ({Chars} chars in {Sec:F2}s)", providerName, finalAnswer.Length, elapsed);
-        _store.Append(ChatTurn.FromUser(originalPrompt));
-        _store.Append(ChatTurn.FromAssistant(finalAnswer));
+        var cleanAnswer = DesktopCommandParser.ExtractAiToolCalls(finalAnswer, out _);
+        if (cleanAnswer.Length == 0) cleanAnswer = finalAnswer.Trim();
 
-        var (body, candidateLink) = AnswerLinks.Extract(finalAnswer);
-        var displayText = body.Length > 0 ? body : finalAnswer.Trim();
+        _logger.LogInformation("{Provider} completed answer ({Chars} chars in {Sec:F2}s)", providerName, cleanAnswer.Length, elapsed);
+        _store.Append(ChatTurn.FromUser(originalPrompt));
+        _store.Append(ChatTurn.FromAssistant(cleanAnswer));
+
+        var (body, candidateLink) = AnswerLinks.Extract(cleanAnswer);
+        var displayText = body.Length > 0 ? body : cleanAnswer;
         return new AssistantAnswer(
             Ok: true,
             Text: displayText,

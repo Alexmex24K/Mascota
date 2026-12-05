@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,21 +13,14 @@ using Microsoft.Extensions.Logging;
 namespace DesktopPet.Services;
 
 /// <summary>
-/// Lightweight web research service:
-/// - DuckDuckGo HTML search (no API key required) so the assistant can research real-time facts and links.
+/// Reliable, zero-CAPTCHA web research service built on official public JSON APIs:
+/// - Wikipedia REST/Action Search API (Spanish + English fallback) for definitions, guides & links.
+/// - DuckDuckGo Instant Answer JSON API for structured summaries and official URLs.
 /// - Clean webpage reader (strips scripts/styles/HTML, caps at 5.5 KB) for summarizing guides.
-/// - Fast first-video YouTube resolver for instant direct playback.
+/// - Fast first-video YouTube resolver for direct playback.
 /// </summary>
 public sealed class WebResearchService
 {
-    private static readonly Regex DdgLinkRegex = new(
-        @"<a[^>]+class=""result__a""[^>]+href=""(?<href>[^""]+)""[^>]*>(?<title>[\s\S]*?)</a>",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
-
-    private static readonly Regex DdgSnippetRegex = new(
-        @"<a[^>]+class=""result__snippet""[^>]*>(?<snip>[\s\S]*?)</a>|<div[^>]+class=""result__snippet""[^>]*>(?<snip>[\s\S]*?)</div>",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
-
     private static readonly Regex YoutubeVideoIdRegex = new(
         @"""videoId""\s*:\s*""(?<id>[A-Za-z0-9_\-]{11})""",
         RegexOptions.Compiled);
@@ -54,55 +48,123 @@ public sealed class WebResearchService
             return "Sin consulta de busqueda.";
         }
 
+        var q = query.Trim();
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
         cts.CancelAfter(TimeSpan.FromSeconds(6));
 
+        var results = new List<string>();
+
+        // Query DuckDuckGo Instant Answer JSON API + Spanish Wikipedia API in parallel.
+        var ddgTask = QueryDuckDuckGoApiAsync(q, cts.Token);
+        var wikiEsTask = QueryWikipediaAsync("es", q, cts.Token);
+        await Task.WhenAll(ddgTask, wikiEsTask);
+
+        results.AddRange(await ddgTask);
+        results.AddRange(await wikiEsTask);
+
+        if (results.Count == 0)
+        {
+            results.AddRange(await QueryWikipediaAsync("en", q, cts.Token));
+        }
+
+        if (results.Count == 0)
+        {
+            var googleUrl = $"https://www.google.com/search?q={Uri.EscapeDataString(q)}";
+            return $"No encontre resumen directo para '{q}'. Puedes buscarlo en {googleUrl}";
+        }
+
+        var sb = new StringBuilder();
+        for (var i = 0; i < Math.Min(6, results.Count); i++)
+        {
+            sb.AppendLine($"{i + 1}. {results[i]}");
+        }
+
+        return sb.ToString().Trim();
+    }
+
+    private async Task<List<string>> QueryDuckDuckGoApiAsync(string query, CancellationToken token)
+    {
+        var list = new List<string>();
         try
         {
-            var url = $"https://html.duckduckgo.com/html/?q={Uri.EscapeDataString(query.Trim())}";
+            var url = $"https://api.duckduckgo.com/?q={Uri.EscapeDataString(query)}&format=json&no_html=1&skip_disambig=1";
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
-            req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DesktopPet/1.1");
+            req.Headers.TryAddWithoutValidation("User-Agent", "DesktopPet/1.1 (+desktop assistant)");
+            using var resp = await _http.SendAsync(req, token);
+            if (!resp.IsSuccessStatusCode) return list;
 
-            using var resp = await _http.SendAsync(req, cts.Token);
-            if (!resp.IsSuccessStatusCode)
+            var body = await resp.Content.ReadAsStringAsync(token);
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+
+            var abs = root.TryGetProperty("AbstractText", out var absProp) ? absProp.GetString() : null;
+            var absUrl = root.TryGetProperty("AbstractURL", out var urlProp) ? urlProp.GetString() : null;
+            var heading = root.TryGetProperty("Heading", out var headProp) ? headProp.GetString() : query;
+            if (!string.IsNullOrWhiteSpace(abs))
             {
-                return $"No pude buscar en la web (HTTP {(int)resp.StatusCode}).";
+                list.Add($"{heading}: {abs} ({absUrl})");
             }
 
-            var html = await resp.Content.ReadAsStringAsync(cts.Token);
-            var links = DdgLinkRegex.Matches(html);
-            var snippets = DdgSnippetRegex.Matches(html);
-
-            if (links.Count == 0)
+            if (root.TryGetProperty("RelatedTopics", out var topics) && topics.ValueKind == JsonValueKind.Array)
             {
-                return $"No encontre resultados web claros para '{query}'.";
+                foreach (var item in topics.EnumerateArray())
+                {
+                    if (list.Count >= 3) break;
+                    if (item.TryGetProperty("Text", out var tProp) && item.TryGetProperty("FirstURL", out var uProp))
+                    {
+                        var text = tProp.GetString();
+                        var link = uProp.GetString();
+                        if (!string.IsNullOrWhiteSpace(text))
+                        {
+                            list.Add($"{text} ({link})");
+                        }
+                    }
+                }
             }
-
-            var sb = new StringBuilder();
-            var count = Math.Min(5, links.Count);
-            for (var i = 0; i < count; i++)
-            {
-                var rawHref = WebUtility.HtmlDecode(links[i].Groups["href"].Value);
-                var resolvedUrl = UnwrapDuckDuckGoRedirect(rawHref);
-                var title = CleanHtml(links[i].Groups["title"].Value);
-                var snippet = i < snippets.Count ? CleanHtml(snippets[i].Groups["snip"].Value) : string.Empty;
-
-                sb.AppendLine($"{i + 1}. {title}");
-                if (resolvedUrl.Length > 0) sb.AppendLine($"   URL: {resolvedUrl}");
-                if (snippet.Length > 0) sb.AppendLine($"   Resumen: {snippet}");
-            }
-
-            return sb.ToString().Trim();
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            throw;
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "Web search failed for {Query}", query);
-            return $"Error buscando en la web: {ex.Message}";
+            _logger.LogDebug(ex, "DDG API search failed for {Query}", query);
         }
+
+        return list;
+    }
+
+    private async Task<List<string>> QueryWikipediaAsync(string lang, string query, CancellationToken token)
+    {
+        var list = new List<string>();
+        try
+        {
+            var url = $"https://{lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch={Uri.EscapeDataString(query)}&utf8=&format=json&srlimit=4";
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.TryAddWithoutValidation("User-Agent", "DesktopPet/1.1 (+https://github.com/Alexmex24K/Mascota)");
+            using var resp = await _http.SendAsync(req, token);
+            if (!resp.IsSuccessStatusCode) return list;
+
+            var body = await resp.Content.ReadAsStringAsync(token);
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("query", out var qEl) ||
+                !qEl.TryGetProperty("search", out var arr) ||
+                arr.ValueKind != JsonValueKind.Array)
+            {
+                return list;
+            }
+
+            foreach (var item in arr.EnumerateArray())
+            {
+                var title = item.TryGetProperty("title", out var tProp) ? tProp.GetString() : null;
+                var snip = item.TryGetProperty("snippet", out var sProp) ? CleanHtml(sProp.GetString() ?? string.Empty) : string.Empty;
+                if (string.IsNullOrWhiteSpace(title)) continue;
+                var pageUrl = $"https://{lang}.wikipedia.org/wiki/{Uri.EscapeDataString(title.Replace(' ', '_'))}";
+                list.Add($"{title} — {snip} (URL: {pageUrl})");
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Wikipedia {Lang} search failed for {Query}", lang, query);
+        }
+
+        return list;
     }
 
     public async Task<string> FetchWebpageTextAsync(string url, CancellationToken token)
@@ -167,28 +229,6 @@ public sealed class WebResearchService
         {
             return fallback;
         }
-    }
-
-    private static string UnwrapDuckDuckGoRedirect(string href)
-    {
-        if (href.StartsWith("//", StringComparison.Ordinal))
-        {
-            href = "https:" + href;
-        }
-
-        if (Uri.TryCreate(href, UriKind.Absolute, out var uri) && uri.Query.Contains("uddg=", StringComparison.OrdinalIgnoreCase))
-        {
-            var idx = uri.Query.IndexOf("uddg=", StringComparison.OrdinalIgnoreCase) + 5;
-            var amp = uri.Query.IndexOf('&', idx);
-            var encoded = amp > idx ? uri.Query[idx..amp] : uri.Query[idx..];
-            var decoded = Uri.UnescapeDataString(encoded);
-            if (ActionSafetyPolicy.IsSafeHttpUrl(decoded))
-            {
-                return decoded;
-            }
-        }
-
-        return ActionSafetyPolicy.IsSafeHttpUrl(href) ? href : string.Empty;
     }
 
     private static string CleanHtml(string raw)

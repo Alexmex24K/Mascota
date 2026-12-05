@@ -27,12 +27,14 @@ public sealed class CloudAndFileService
     };
 
     private readonly string _userProfile;
+    private readonly bool _isCustomProfile;
 
     public CloudAndFileService(string? customUserProfile = null)
     {
-        _userProfile = string.IsNullOrWhiteSpace(customUserProfile)
-            ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
-            : Path.GetFullPath(customUserProfile);
+        _isCustomProfile = !string.IsNullOrWhiteSpace(customUserProfile);
+        _userProfile = _isCustomProfile
+            ? Path.GetFullPath(customUserProfile!)
+            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     }
 
     public string UserProfile => _userProfile;
@@ -56,14 +58,21 @@ public sealed class CloudAndFileService
             }
         }
 
-        TryAdd("onedrive", "OneDrive", Environment.GetEnvironmentVariable("OneDrive"));
-        TryAdd("onedrive", "OneDrive", Environment.GetEnvironmentVariable("OneDriveCommercial"));
-        TryAdd("onedrive", "OneDrive", Environment.GetEnvironmentVariable("OneDriveConsumer"));
-        TryAdd("onedrive", "OneDrive", Path.Combine(_userProfile, "OneDrive"));
+        if (!_isCustomProfile)
+        {
+            TryAdd("onedrive", "OneDrive", Environment.GetEnvironmentVariable("OneDrive"));
+            TryAdd("onedrive", "OneDrive", Environment.GetEnvironmentVariable("OneDriveCommercial"));
+            TryAdd("onedrive", "OneDrive", Environment.GetEnvironmentVariable("OneDriveConsumer"));
+        }
 
+        TryAdd("onedrive", "OneDrive", Path.Combine(_userProfile, "OneDrive"));
         TryAdd("gdrive", "Google Drive", Path.Combine(_userProfile, "Google Drive"));
-        TryAdd("gdrive", "Google Drive", @"G:\Mi unidad");
-        TryAdd("gdrive", "Google Drive", @"G:\My Drive");
+
+        if (!_isCustomProfile)
+        {
+            TryAdd("gdrive", "Google Drive", @"G:\Mi unidad");
+            TryAdd("gdrive", "Google Drive", @"G:\My Drive");
+        }
 
         TryAdd("dropbox", "Dropbox", Path.Combine(_userProfile, "Dropbox"));
         TryAdd("icloud", "iCloud Drive", Path.Combine(_userProfile, "iCloudDrive"));

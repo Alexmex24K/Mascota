@@ -13,6 +13,20 @@ public sealed class WindowsAudioControl
     private const int EMultimedia = 1;
     private const uint ClsCtxAll = 23;
 
+    public (bool Ok, int Percent, bool Muted) ReadStatus()
+    {
+        var pct = 0;
+        var muted = false;
+        var (ok, _) = WithEndpoint(ep =>
+        {
+            ep.GetMasterVolumeLevelScalar(out var scalar);
+            ep.GetMute(out muted);
+            pct = Math.Clamp((int)Math.Round(scalar * 100f), 0, 100);
+            return string.Empty;
+        });
+        return (ok, pct, muted);
+    }
+
     public (bool Ok, string Message) SetVolumePercent(int percent)
     {
         var clamped = Math.Clamp(percent, 0, 100);

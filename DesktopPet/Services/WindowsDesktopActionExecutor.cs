@@ -409,10 +409,18 @@ public sealed class WindowsDesktopActionExecutor : IDesktopActionExecutor
         var clean = appName.Trim();
         if (KnownAppMap.TryGetValue(clean, out var knownTarget))
         {
-            if (TryLaunch(knownTarget))
+            var resolvedKnown = ResolveAppPathFromRegistry(knownTarget) ?? knownTarget;
+            if (TryLaunch(resolvedKnown))
             {
                 return new DesktopActionResult(true, $"Abriendo {clean}.", $"Se lanzo la aplicacion {clean}.");
             }
+        }
+
+        var exeCandidate = clean.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? clean : clean + ".exe";
+        var fromReg = ResolveAppPathFromRegistry(exeCandidate);
+        if (fromReg is not null && TryLaunch(fromReg))
+        {
+            return new DesktopActionResult(true, $"Abriendo {clean}.", $"Se abrio {fromReg}.");
         }
 
         var lnk = FindStartMenuShortcut(clean);
@@ -422,6 +430,26 @@ public sealed class WindowsDesktopActionExecutor : IDesktopActionExecutor
         }
 
         return new DesktopActionResult(false, $"No encontre la aplicacion '{clean}' instalada en este PC.");
+    }
+
+    private static string? ResolveAppPathFromRegistry(string exeName)
+    {
+        if (exeName.EndsWith(':')) return null;
+        try
+        {
+            using var k1 = Registry.LocalMachine.OpenSubKey($@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exeName}");
+            var p1 = k1?.GetValue(null) as string;
+            if (!string.IsNullOrWhiteSpace(p1) && File.Exists(p1.Trim('"'))) return p1.Trim('"');
+
+            using var k2 = Registry.CurrentUser.OpenSubKey($@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exeName}");
+            var p2 = k2?.GetValue(null) as string;
+            if (!string.IsNullOrWhiteSpace(p2) && File.Exists(p2.Trim('"'))) return p2.Trim('"');
+        }
+        catch
+        {
+        }
+
+        return null;
     }
 
     private DesktopActionResult ExecuteOpenFolder(string folderKey)

@@ -99,12 +99,23 @@ public sealed class ProductivityAndSpeedTests
     }
 
     [Fact]
-    public void ResolveEffectiveEffort_UsesLowForGemini4AndMinimalForFlashInFastMode()
+    public void ResolveEffectiveEffort_UsesLowForGemini4And38FlashAndMinimalForFlashLite()
     {
         Assert.Equal("low", OpenAiCompatibleProvider.ResolveEffectiveEffort("gemini-4-hydrogen", "medium", fastMode: true));
+        Assert.Equal("low", OpenAiCompatibleProvider.ResolveEffectiveEffort("gemini-3.8-flash", "medium", fastMode: true));
         Assert.Equal("minimal", OpenAiCompatibleProvider.ResolveEffectiveEffort("gemini-3.5-flash-lite", "medium", fastMode: true));
         Assert.Equal("low", OpenAiCompatibleProvider.ResolveEffectiveEffort("gemini-4-hydrogen", "low", fastMode: false));
         Assert.Equal(string.Empty, OpenAiCompatibleProvider.ResolveEffectiveEffort("gemini-4-hydrogen", "", fastMode: true));
+    }
+
+    [Fact]
+    public void ResolveEffectiveModel_AndFallback_RouteGemini4ToFastFlashLite()
+    {
+        Assert.Equal("gemini-3.5-flash-lite", OpenAiCompatibleProvider.ResolveEffectiveModel("gemini", "gemini-4-hydrogen", fastMode: true));
+        Assert.Equal("gemini-4-hydrogen", OpenAiCompatibleProvider.ResolveEffectiveModel("gemini", "gemini-4-hydrogen", fastMode: false));
+        Assert.Equal("gemini-3.5-flash-lite", OpenAiCompatibleProvider.ResolveFallbackModel("gemini", "gemini-4-hydrogen", null));
+        Assert.Equal("gemini-3.8-flash", OpenAiCompatibleProvider.ResolveFallbackModel("gemini", "gemini-3.5-flash-lite", null));
+        Assert.Null(OpenAiCompatibleProvider.ResolveFallbackModel("openrouter", "meta-llama/llama-3.3-70b-instruct:free", null));
     }
 
     [Fact]

@@ -108,7 +108,7 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
     /// </summary>
     public Task<AskResult> TryKeyAsync(string candidateKey, CancellationToken token)
     {
-        return SendAsync(candidateKey.Trim(), Array.Empty<ChatTurn>(), "Responde solo OK.", null, stream: false, fastMode: false, onPartialAnswer: null, token);
+        return SendAsync(candidateKey.Trim(), Array.Empty<ChatTurn>(), "Responde solo OK.", null, stream: false, fastMode: false, onPartialAnswer: null, token, allowFallback: false);
     }
 
     /// <summary>
@@ -300,6 +300,10 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
             && !lower.Contains("music");
     }
 
+    private const string GeminiFastFallbackModel = "gemini-3.5-flash-lite";
+    private const string GeminiSecondaryFallbackModel = "gemini-3.8-flash";
+    private static readonly TimeSpan PrimaryModelWithFallbackTimeout = TimeSpan.FromSeconds(22);
+
     private async Task<AskResult> SendAsync(
         string apiKey,
         IReadOnlyList<ChatTurn> context,
@@ -309,15 +313,18 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
         bool fastMode,
         Action<string>? onPartialAnswer,
         CancellationToken token,
-        string? effortOverride = null)
+        string? effortOverride = null,
+        string? modelOverride = null,
+        bool allowFallback = true)
     {
         HttpResponseMessage response;
         string payload;
-        var effectiveEffort = ResolveEffectiveEffort(_settings.Model, _settings.ReasoningEffort, fastMode, effortOverride);
+        var effectiveModel = ResolveEffectiveModel(Name, _settings.Model, fastMode, modelOverride);
+        var effectiveEffort = ResolveEffectiveEffort(effectiveModel, _settings.ReasoningEffort, fastMode, effortOverride);
 
         try
         {
-            payload = BuildPayload(context, prompt, imageDataUrl, stream, effectiveEffort);
+            payload = BuildPayload(context, prompt, imageDataUrl, stream, effectiveEffort, effectiveModel);
         }
         catch (Exception ex)
         {
@@ -325,8 +332,13 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
             return AskResult.Rejected("malformed request");
         }
 
+        var nextFallback = allowFallback ? ResolveFallbackModel(Name, effectiveModel, modelOverride) : null;
+        var attemptTimeout = nextFallback is not null && _timeout > PrimaryModelWithFallbackTimeout
+            ? PrimaryModelWithFallbackTimeout
+            : _timeout;
+
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(_timeout);
+        timeout.CancelAfter(attemptTimeout);
 
         try
         {
@@ -352,12 +364,18 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
         }
         catch (OperationCanceledException)
         {
-            _logger.LogWarning("{Provider}: request timed out after {Seconds}s", Name, _timeout.TotalSeconds);
-            return AskResult.Unreachable($"timeout ({_timeout.TotalSeconds:0}s)");
+            _logger.LogWarning("{Provider}: {Model} timed out after {Seconds:0}s", Name, effectiveModel, attemptTimeout.TotalSeconds);
+            if (nextFallback is not null)
+            {
+                _logger.LogInformation("{Provider}: falling back from {From} to {To} after timeout", Name, effectiveModel, nextFallback);
+                return await SendAsync(apiKey, context, prompt, imageDataUrl, stream, fastMode: true, onPartialAnswer, token, effortOverride: null, modelOverride: nextFallback);
+            }
+
+            return AskResult.Unreachable($"timeout ({attemptTimeout.TotalSeconds:0}s)");
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "{Provider}: unreachable", Name);
+            _logger.LogWarning(ex, "{Provider}: unreachable ({Model})", Name, effectiveModel);
             return AskResult.Unreachable(ex.Message);
         }
 
@@ -376,7 +394,7 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
                 }
 
                 var detail = $"HTTP {(int)response.StatusCode} {Summarise(errorBody)}";
-                _logger.LogWarning("{Provider}: refused — {Detail}", Name, detail);
+                _logger.LogWarning("{Provider}: {Model} refused — {Detail}", Name, effectiveModel, detail);
 
                 // Automatic fallback: if fast mode requested "minimal" and this model rejects
                 // MINIMAL thinking level with HTTP 400, retry cleanly with "low" once.
@@ -388,8 +406,18 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
                      errorBody.Contains("Thinking level", StringComparison.OrdinalIgnoreCase) ||
                      errorBody.Contains("reasoning_effort", StringComparison.OrdinalIgnoreCase)))
                 {
-                    _logger.LogInformation("{Provider}: model {Model} rejected 'minimal' effort; retrying with 'low'", Name, _settings.Model);
-                    return await SendAsync(apiKey, context, prompt, imageDataUrl, stream, fastMode: false, onPartialAnswer, token, effortOverride: "low");
+                    _logger.LogInformation("{Provider}: model {Model} rejected 'minimal' effort; retrying with 'low'", Name, effectiveModel);
+                    return await SendAsync(apiKey, context, prompt, imageDataUrl, stream, fastMode: false, onPartialAnswer, token, effortOverride: "low", modelOverride: effectiveModel);
+                }
+
+                // Automatic Gemini fallback on transient server overload (5xx / 429) or retired model (404).
+                if (nextFallback is not null &&
+                    (response.StatusCode >= HttpStatusCode.InternalServerError ||
+                     response.StatusCode == HttpStatusCode.TooManyRequests ||
+                     response.StatusCode == HttpStatusCode.NotFound))
+                {
+                    _logger.LogInformation("{Provider}: falling back from {From} to {To} after HTTP {Status}", Name, effectiveModel, nextFallback, (int)response.StatusCode);
+                    return await SendAsync(apiKey, context, prompt, imageDataUrl, stream, fastMode: true, onPartialAnswer, token, effortOverride: null, modelOverride: nextFallback);
                 }
 
                 if (response.StatusCode >= HttpStatusCode.InternalServerError)
@@ -597,9 +625,54 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
     }
 
     /// <summary>
-    /// Chooses the effective <c>reasoning_effort</c> for a request. Models in the Gemini 4 family
-    /// do not support <c>minimal</c> (their lowest valid thinking level is <c>low</c>), whereas
-    /// flash / flash-lite models accept <c>minimal</c> for ultra-fast replies.
+    /// Chooses the effective model for a request. On Gemini, when <paramref name="fastMode"/> is
+    /// enabled and the user's configured model is a heavyweight <c>gemini-4*</c> model (which can
+    /// intermittently take 20-45s under load), fast mode routes directly to the responsive
+    /// <c>gemini-3.5-flash-lite</c> model. Turning Fast Mode off uses the configured model directly.
+    /// </summary>
+    public static string ResolveEffectiveModel(string providerName, string configuredModel, bool fastMode, string? modelOverride = null)
+    {
+        if (!string.IsNullOrWhiteSpace(modelOverride))
+        {
+            return modelOverride;
+        }
+
+        if (fastMode &&
+            string.Equals(providerName, "gemini", StringComparison.OrdinalIgnoreCase) &&
+            configuredModel.StartsWith("gemini-4", StringComparison.OrdinalIgnoreCase))
+        {
+            return GeminiFastFallbackModel;
+        }
+
+        return configuredModel;
+    }
+
+    /// <summary>Returns the next lighter Gemini fallback model if the current attempt times out or hits 429/5xx.</summary>
+    public static string? ResolveFallbackModel(string providerName, string currentModel, string? modelOverride)
+    {
+        if (!string.Equals(providerName, "gemini", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (string.Equals(currentModel, GeminiSecondaryFallbackModel, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (string.Equals(currentModel, GeminiFastFallbackModel, StringComparison.OrdinalIgnoreCase))
+        {
+            // Only cascade from flash-lite to 3.8-flash if we haven't already tried a fallback override.
+            return modelOverride is null ? GeminiSecondaryFallbackModel : null;
+        }
+
+        return GeminiFastFallbackModel;
+    }
+
+    /// <summary>
+    /// Chooses the effective <c>reasoning_effort</c> for a request. Only <c>flash-lite</c> models
+    /// reliably support <c>minimal</c>; <c>gemini-3.8-flash</c> and <c>gemini-4-*</c> require at
+    /// least <c>low</c>.
     /// </summary>
     public static string ResolveEffectiveEffort(string model, string configuredEffort, bool fastMode, string? effortOverride = null)
     {
@@ -619,11 +692,11 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
         }
 
         var lowerModel = (model ?? string.Empty).Trim().ToLowerInvariant();
-        var supportsMinimal = lowerModel.Contains("flash");
+        var supportsMinimal = lowerModel.Contains("flash-lite");
         return supportsMinimal ? "minimal" : "low";
     }
 
-    private string BuildPayload(IReadOnlyList<ChatTurn> context, string prompt, string? imageDataUrl = null, bool stream = false, string effectiveEffort = "")
+    private string BuildPayload(IReadOnlyList<ChatTurn> context, string prompt, string? imageDataUrl = null, bool stream = false, string effectiveEffort = "", string? effectiveModel = null)
     {
         var buffer = new System.IO.MemoryStream();
         var effectiveMaxTokens = _settings.MaxTokens;
@@ -635,7 +708,7 @@ public sealed class OpenAiCompatibleProvider : IAssistantProvider
         using (var json = new Utf8JsonWriter(buffer))
         {
             json.WriteStartObject();
-            json.WriteString("model", _settings.Model);
+            json.WriteString("model", string.IsNullOrWhiteSpace(effectiveModel) ? _settings.Model : effectiveModel);
             json.WriteNumber("max_tokens", effectiveMaxTokens);
             json.WriteNumber("temperature", _settings.Temperature);
 

@@ -170,11 +170,15 @@ public sealed class DesktopActionsTests
     [Fact]
     public async Task RealWindowsServices_AudioWindowsVitalsAndWebResearch_WorkEndToEnd()
     {
-        // 1. Native Core Audio COM status read
+        // 1. Native Core Audio COM status read (headless CI VMs lack an audio endpoint)
         var audio = new WindowsAudioControl();
         var (audioOk, volPct, _) = audio.ReadStatus();
-        Assert.True(audioOk);
-        Assert.InRange(volPct, 0, 100);
+        var isCi = string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase);
+        if (audioOk || !isCi)
+        {
+            Assert.True(audioOk);
+            Assert.InRange(volPct, 0, 100);
+        }
 
         // 2. Native Win32 window listing & system vitals
         var winMgr = new WindowsWindowManager();

@@ -1,5 +1,21 @@
 # DesktopPet — Purple Octopus Desktop Companion
 
+[![CI](https://github.com/Alexmex24K/Mascota/actions/workflows/ci.yml/badge.svg)](https://github.com/Alexmex24K/Mascota/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet)
+![Avalonia UI 11](https://img.shields.io/badge/Avalonia%20UI-11.1-8B44AC)
+![Tests](https://img.shields.io/badge/Tests-82%20xUnit-2ea44f)
+
+```mermaid
+flowchart LR
+    UI["Avalonia UI 11 Overlay<br/>(Multi-Monitor + Pixel-Art)"] --> BE["Behaviour Engine<br/>(Physics + States + Sprites)"]
+    UI --> AS["Assistant Service<br/>(SSE Streaming + Screen Vision)"]
+    AS --> LLM["Gemini / OpenRouter APIs"]
+    AS --> AG["Windows Desktop Agent<br/>(22 Tools · 3 Security Tiers)"]
+    AG --> WIN["Win32 / Core Audio / SMTC / App Paths"]
+```
+
+
 A living, autonomous desktop pet for Windows built with **C# / .NET 8** and
 **Avalonia UI 11**. A small purple octopus roams your screen: it idles (in
 either of two resting poses, alternated at random), moves, and sleeps —
@@ -27,7 +43,7 @@ plays — the atlas was rebuilt since this README was written, and the table tha
 used to sit here no longer matched. Read the JSON; it carries a comment per
 clip explaining the choice.
 
-`Mascota.png` in the repo root was the very first concept sheet this project
+`docs/assets/concept-sheet.png` was the very first concept sheet this project
 started from; none of its pixels are used anywhere in the shipped app.
 
 ## Credits and licensing
@@ -275,19 +291,19 @@ To quit, **right-click the pet** and choose **Exit**.
 ## Not covered here
 
 This README predates roughly half the application. The four features below are
-real and shipping; `GUIA-PARA-IA.md` is where they are actually explained.
+real and shipping.
 
 **The top drawer and the ceiling gesture.** Tapping the very top edge of the
 screen twice pulls down a small drawer (`FunctionsDrawerWindow`) with the
 pet's extra functions. The gesture is watched by a low-level Win32 mouse hook
 living on its own thread; note it *toggles*, so two taps on an already-open
-drawer close it. See GUIA-PARA-IA.md §6.2 and §6.5.
+drawer close it.
 
 **"Going home".** One of the drawer's buttons sends the pet home for a preset
 number of minutes (`house.presetMinutes` in `settings.json`, 30 or 120). While
 it is home the whole tick is frozen — this is the one thing that overrides
 every other layer, including proximity reactions. `GoingHome` is the tenth FSM
-state. See GUIA-PARA-IA.md §3.2.
+state.
 
 **The AI assistant.** The drawer also opens an input box where you can ask a
 question; the answer comes back in a second bubble over the pet's head, with a
@@ -298,12 +314,12 @@ history window for previous ones. It talks to Groq
 environment variable. **The environment variable wins**: `ApiKeyStore.For`
 reads `{NAME}_API_KEY` (so `GROQ_API_KEY` for the Groq entry) first and only
 falls back to the file, so an exported variable silently overrides whatever
-`ai-keys.json` holds. See GUIA-PARA-IA.md §4.
+`ai-keys.json` holds.
 
 **Album art from the internet.** When the media session gives no artwork, the
 now-playing bubble looks the cover up on Deezer and falls back to iTunes,
 behind a circuit breaker, positive and negative caches and a match gate so it
-cannot show the wrong record. See GUIA-PARA-IA.md §4.
+cannot show the wrong record.
 
 ## Project layout
 
@@ -411,13 +427,13 @@ executable (Serilog, rolling daily, 7-day retention).
   or the other — and that entering has to be forced rather than requested.
 - **A prior iteration** had 10 states (Idle, Walking, Sleeping, Thinking,
   Jumping, Excited, Surprised, LookingAround, MagicIdle, Sitting) built
-  around `Mascota.png`, a different, custom concept sheet with dedicated art
+  around `docs/assets/concept-sheet.png`, a different, custom concept sheet with dedicated art
   for each. That sheet was retired in favor of the Elthen sprite, which only
   covered 4 of those poses well; 6 states, their clips, and their behaviour
   entries were removed rather than faked with mismatched art. Sleeping was
   added back for the inactivity feature — briefly by pulling its one clip
-  back in from `Mascota.png` since nothing else covered it, then replaced
+  back in from `docs/assets/concept-sheet.png` since nothing else covered it, then replaced
   again with a substitute built from unused Elthen frames once it became
-  clear `Mascota.png` shouldn't be used at all. The physics (jump/gravity)
+  clear `docs/assets/concept-sheet.png` shouldn't be used at all. The physics (jump/gravity)
   and particle systems were left in place, unused, since they're generic
   infrastructure a future state could pick back up.

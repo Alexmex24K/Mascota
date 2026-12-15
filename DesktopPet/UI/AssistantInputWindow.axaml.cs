@@ -5,11 +5,13 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using DesktopPet.Core.Assistant;
 using DesktopPet.Core.Configuration;
 using DesktopPet.Services;
+using DesktopPet.Services.Voice;
 using Microsoft.Extensions.Logging;
 
 namespace DesktopPet.UI;
@@ -28,15 +30,18 @@ public partial class AssistantInputWindow : Window
     private readonly ReminderPomodoroService _reminders;
     private readonly ActionConfirmWindow _confirmWindow;
     private readonly AppPrefsStore _appPrefs;
+    private readonly VoiceOrchestratorService _voice;
     private readonly PetSettings _settings;
     private readonly ILogger<AssistantInputWindow> _logger;
 
     private TextBox _promptBox = null!;
     private TextBlock _statusText = null!;
     private Button _sendButton = null!;
+    private Button _micButton = null!;
     private Button _newThreadButton = null!;
     private ToggleButton _fastToggle = null!;
     private ToggleButton _screenToggle = null!;
+    private bool _micHeldByMouse;
 
     private DispatcherTimer? _animTimer;
     private DateTime _animStartUtc;
@@ -65,6 +70,7 @@ public partial class AssistantInputWindow : Window
         ReminderPomodoroService reminders,
         ActionConfirmWindow confirmWindow,
         AppPrefsStore appPrefs,
+        VoiceOrchestratorService voice,
         IConfigurationService config,
         ILogger<AssistantInputWindow> logger)
     {
@@ -72,6 +78,7 @@ public partial class AssistantInputWindow : Window
         _reminders = reminders;
         _confirmWindow = confirmWindow;
         _appPrefs = appPrefs;
+        _voice = voice;
         _settings = config.Settings;
         _logger = logger;
 
@@ -80,6 +87,7 @@ public partial class AssistantInputWindow : Window
         _promptBox = this.FindControl<TextBox>("PromptBox")!;
         _statusText = this.FindControl<TextBlock>("StatusText")!;
         _sendButton = this.FindControl<Button>("SendButton")!;
+        _micButton = this.FindControl<Button>("MicButton")!;
         _newThreadButton = this.FindControl<Button>("NewThreadButton")!;
         _fastToggle = this.FindControl<ToggleButton>("FastToggle")!;
         _screenToggle = this.FindControl<ToggleButton>("ScreenToggle")!;
@@ -89,9 +97,61 @@ public partial class AssistantInputWindow : Window
         _sendButton.Click += (_, _) => _ = SubmitAsync();
         _newThreadButton.Click += (_, _) => StartNewThread();
         _promptBox.KeyDown += OnPromptKeyDown;
+        WireMicButton();
 
         RefreshStatusHint();
         Opened += OnOpened;
+    }
+
+    private void WireMicButton()
+    {
+        _micButton.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (!e.GetCurrentPoint(_micButton).Properties.IsLeftButtonPressed)
+            {
+                return;
+            }
+
+            if (_appPrefs.Current.PushToTalkToggleMode)
+            {
+                if (_voice.IsListening)
+                {
+                    _ = _voice.StopAndTranscribeAsync();
+                }
+                else
+                {
+                    _voice.BeginListening();
+                }
+            }
+            else
+            {
+                _micHeldByMouse = true;
+                _voice.BeginListening();
+            }
+        }, RoutingStrategies.Tunnel);
+
+        _micButton.AddHandler(PointerReleasedEvent, (_, _) =>
+        {
+            if (_micHeldByMouse)
+            {
+                _micHeldByMouse = false;
+                _ = _voice.StopAndTranscribeAsync();
+            }
+        }, RoutingStrategies.Tunnel);
+
+        _micButton.PointerCaptureLost += (_, _) =>
+        {
+            if (_micHeldByMouse)
+            {
+                _micHeldByMouse = false;
+                _ = _voice.StopAndTranscribeAsync();
+            }
+        };
+    }
+
+    public void SetMicButtonListening(bool listening)
+    {
+        _micButton.Content = listening ? "Soltar" : "Hablar";
     }
 
     private void InitializeComponent() => AvaloniaXamlLoader.Load(this);
@@ -99,7 +159,32 @@ public partial class AssistantInputWindow : Window
     public void RefreshStatusHint()
     {
         var hk = _appPrefs.Current.GlobalHotkey;
-        _statusText.Text = string.IsNullOrWhiteSpace(hk) ? "Enter · Esc" : $"{hk} · Esc";
+        var ptt = _appPrefs.Current.PushToTalkHotkey;
+        var left = string.IsNullOrWhiteSpace(hk) ? "Enter" : hk;
+        _statusText.Text = string.IsNullOrWhiteSpace(ptt) ? $"{left} · Esc" : $"{left} · {ptt} voz";
+    }
+
+    /// <summary>Opens the prompt box prefilled with a voice transcript when auto-send is disabled.</summary>
+    public void SetDraftFromVoice(string transcript)
+    {
+        Open();
+        _promptBox.Text = transcript;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _promptBox.CaretIndex = transcript.Length;
+            _promptBox.Focus();
+        }, DispatcherPriority.Background);
+    }
+
+    /// <summary>Submits a voice-transcribed prompt through the exact same local + AI agent pipeline as typed input.</summary>
+    public Task SubmitVoicePromptAsync(string transcript, string engineUsed)
+    {
+        return SubmitPromptCoreAsync(
+            transcript,
+            forceScreen: false,
+            fastMode: _appPrefs.Current.FastModeDefault,
+            collapseInput: _isOpen,
+            heardPrefix: $"Escuche: «{transcript}»");
     }
 
     private void StartNewThread()
@@ -179,10 +264,31 @@ public partial class AssistantInputWindow : Window
         }
     }
 
-    private async Task SubmitAsync()
+    private Task SubmitAsync()
     {
         var prompt = _promptBox.Text ?? string.Empty;
         if (prompt.Trim().Length == 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        var forceScreen = _screenToggle.IsChecked == true;
+        var fastMode = _fastToggle.IsChecked == true;
+        _promptBox.Text = string.Empty;
+        _screenToggle.IsChecked = false;
+        RefreshStatusHint();
+        return SubmitPromptCoreAsync(prompt, forceScreen, fastMode, collapseInput: true, heardPrefix: null);
+    }
+
+    private async Task SubmitPromptCoreAsync(
+        string prompt,
+        bool forceScreen,
+        bool fastMode,
+        bool collapseInput,
+        string? heardPrefix)
+    {
+        prompt = prompt.Trim();
+        if (prompt.Length == 0)
         {
             return;
         }
@@ -191,9 +297,11 @@ public partial class AssistantInputWindow : Window
         var localReply = _reminders.TryHandlePrompt(prompt);
         if (localReply is not null)
         {
-            _promptBox.Text = string.Empty;
-            _screenToggle.IsChecked = false;
-            Collapse();
+            if (collapseInput)
+            {
+                Collapse();
+            }
+
             Answered?.Invoke(new AssistantAnswer(true, localReply, "pomodoro", prompt, LinkWasVerified: true));
             return;
         }
@@ -202,20 +310,26 @@ public partial class AssistantInputWindow : Window
         var cts = new CancellationTokenSource();
         _inFlight = cts;
 
-        var forceScreen = _screenToggle.IsChecked == true;
-        var fastMode = _fastToggle.IsChecked == true;
         var willSeeScreen = forceScreen || ScreenVisionIntent.NeedsScreen(prompt);
 
-        _promptBox.Text = string.Empty;
-        _screenToggle.IsChecked = false;
-        RefreshStatusHint();
-        Collapse();
-        ThinkingStarted?.Invoke();
+        if (collapseInput)
+        {
+            Collapse();
+        }
+
+        if (!string.IsNullOrWhiteSpace(heardPrefix))
+        {
+            StreamUpdated?.Invoke(heardPrefix, "voz");
+        }
+        else
+        {
+            ThinkingStarted?.Invoke();
+        }
 
         AssistantAnswer answer;
         try
         {
-            if (willSeeScreen)
+            if (willSeeScreen && collapseInput)
             {
                 // Let the 0.22s slide-up collapse finish before capturing the active monitor.
                 await Task.Delay(230, cts.Token);

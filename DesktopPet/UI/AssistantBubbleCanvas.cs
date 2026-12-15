@@ -20,6 +20,10 @@ public sealed class AssistantBubbleCanvas : Control
     public const double ThinkingWidth = 88.0;
     public const double ThinkingHeight = 46.0;
 
+    /// <summary>Compact pixel-art Push-to-Talk listening bubble locked to the 2px art grid.</summary>
+    public const double ListeningWidth = 232.0;
+    public const double ListeningHeight = 62.0;
+
     /// <summary>Full wave cycle for the three thinking dots (in seconds).</summary>
     public const double ThinkingCycleSeconds = 1.05;
 
@@ -44,6 +48,8 @@ public sealed class AssistantBubbleCanvas : Control
     private static readonly IBrush TextBrush = PixelArtFrame.LightTextBrush;
     private static readonly IBrush FooterBrush = PixelArtFrame.PurpleBrush;
     private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.FromRgb(0xff, 0x8f, 0xb1));
+    private static readonly IBrush RecDotBrush = new SolidColorBrush(Color.FromRgb(0xff, 0x4d, 0x6d));
+    private static readonly IBrush RecDotDimBrush = new SolidColorBrush(Color.FromRgb(0x99, 0x26, 0x3d));
     private static readonly IBrush LinkTextBrush = PixelArtFrame.IceBlueBrush;
     private static readonly IBrush LinkBgBrush = PixelArtFrame.ElevatedBrush;
 
@@ -59,6 +65,15 @@ public sealed class AssistantBubbleCanvas : Control
     /// <summary>Whether the canvas is currently rendering the compact thinking indicator.</summary>
     public bool IsThinking => _isThinking;
 
+    /// <summary>Whether the canvas is currently rendering the live Push-to-Talk listening indicator.</summary>
+    public bool IsListening => _isListening;
+
+    /// <summary>Normalized live microphone level (0..1) while listening.</summary>
+    public float AudioLevel { get; set; }
+
+    /// <summary>Elapsed recording seconds while listening.</summary>
+    public double ListeningSeconds { get; set; }
+
     /// <summary>Clickable hit area of the pixel-art link button, in window coordinates.</summary>
     public Rect LinkRect { get; private set; }
 
@@ -73,13 +88,35 @@ public sealed class AssistantBubbleCanvas : Control
     private string _linkLabel = string.Empty;
     private bool _isError;
     private bool _isThinking;
+    private bool _isListening;
+    private string _listeningHint = string.Empty;
     private bool _showActions;
     private bool _copiedFeedback;
 
     public void SetThinking()
     {
         _isThinking = true;
+        _isListening = false;
         ThinkingTime = 0;
+        _text = string.Empty;
+        _footer = string.Empty;
+        _linkLabel = string.Empty;
+        _isError = false;
+        _showActions = false;
+        _copiedFeedback = false;
+        LinkRect = default;
+        CopyRect = default;
+        FollowUpRect = default;
+    }
+
+    public void SetListening(string hint)
+    {
+        _isListening = true;
+        _isThinking = false;
+        ThinkingTime = 0;
+        AudioLevel = 0;
+        ListeningSeconds = 0;
+        _listeningHint = hint;
         _text = string.Empty;
         _footer = string.Empty;
         _linkLabel = string.Empty;
@@ -94,6 +131,7 @@ public sealed class AssistantBubbleCanvas : Control
     public void SetAnswer(string text, string footer, bool isError, string linkLabel, bool showActions = true)
     {
         _isThinking = false;
+        _isListening = false;
         _text = text;
         _footer = footer;
         _isError = isError;
@@ -257,7 +295,7 @@ public sealed class AssistantBubbleCanvas : Control
     {
         base.Render(context);
 
-        if (Scale <= 0.001 || (!_isThinking && _text.Length == 0))
+        if (Scale <= 0.001 || (!_isThinking && !_isListening && _text.Length == 0))
         {
             return;
         }
@@ -273,6 +311,15 @@ public sealed class AssistantBubbleCanvas : Control
         using (context.PushOpacity(Math.Clamp(Scale * 1.4, 0, 1)))
         {
             MusicBubbleCanvas.DrawFrameInto(context, bounds, TailOffsetX);
+
+            if (_isListening)
+            {
+                LinkRect = default;
+                CopyRect = default;
+                FollowUpRect = default;
+                DrawListeningMeter(context, bounds);
+                return;
+            }
 
             if (_isThinking)
             {
@@ -402,5 +449,65 @@ public sealed class AssistantBubbleCanvas : Control
                 }
             }
         }
+    }
+
+    private void DrawListeningMeter(DrawingContext context, Rect bounds)
+    {
+        const double px = PixelArtFrame.Px;
+        var left = PixelArtFrame.BorderThickness + 10.0;
+        var top = MusicBubbleCanvas.GetTopBandHeightFor(bounds.Width) + 8.0;
+
+        using (context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased }))
+        {
+            // Pulsing 4x4 art-pixel REC dot
+            var pulseOn = ((int)(ThinkingTime * 3.0) % 2) == 0;
+            var dotBrush = pulseOn ? RecDotBrush : RecDotDimBrush;
+            var dotX = Math.Floor(left / px) * px;
+            var dotY = Math.Floor((top + 4) / px) * px;
+            context.FillRectangle(dotBrush, new Rect(dotX + px, dotY, px * 2, px * 4));
+            context.FillRectangle(dotBrush, new Rect(dotX, dotY + px, px * 4, px * 2));
+
+            // 5 live pixel-art equalizer bars locked to the 2px grid
+            var barStartX = dotX + px * 6;
+            var barBaseY = dotY + px * 5;
+            var level = Math.Clamp(AudioLevel, 0.08f, 1.0f);
+            double[] weights = { 0.55, 0.85, 1.0, 0.8, 0.5 };
+
+            for (var i = 0; i < weights.Length; i++)
+            {
+                var wave = 0.72 + 0.28 * Math.Sin(ThinkingTime * 11.0 + i * 1.15);
+                var blocks = Math.Clamp((int)Math.Round(level * weights[i] * wave * 6.0), 1, 6);
+                var bx = barStartX + i * px * 3;
+                var bh = blocks * px;
+                var by = barBaseY - bh;
+                var brush = blocks >= 5
+                    ? PixelArtFrame.IceBlueBrush
+                    : blocks >= 3
+                        ? PixelArtFrame.PurpleBrush
+                        : PixelArtFrame.ShadowPurpleBrush;
+                context.FillRectangle(brush, new Rect(bx, by, px * 2, bh));
+            }
+        }
+
+        var textX = left + 52.0;
+        var headerTypeface = new Typeface("Consolas", FontStyle.Normal, FontWeight.Bold);
+        var header = new FormattedText(
+            $"Escuchando {ListeningSeconds:0.0}s",
+            CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight,
+            headerTypeface,
+            12.0,
+            TextBrush);
+        context.DrawText(header, new Point(textX, top));
+
+        var subTypeface = new Typeface("Consolas", FontStyle.Normal, FontWeight.Normal);
+        var sub = new FormattedText(
+            string.IsNullOrWhiteSpace(_listeningHint) ? "suelta para enviar · Esc" : _listeningHint,
+            CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight,
+            subTypeface,
+            10.0,
+            LinkTextBrush);
+        context.DrawText(sub, new Point(textX, top + 16.0));
     }
 }

@@ -174,10 +174,12 @@ public partial class MainWindow : Window
             Win32WindowInterop.HideFromAltTab(_hwnd);
         }
 
-        var primary = Screens.Primary ?? Screens.All[0];
-        var area = primary.WorkingArea;
-        var startX = area.X + area.Width / 2.0;
-        var startY = area.Y + area.Height;
+        var screens = _boundsProvider.GetAvailableScreens();
+        var initialBounds = screens.Count > 0
+            ? screens[0].Bounds
+            : new Core.Physics.PhysicsBounds(0, 1920, 1040);
+        var startX = (initialBounds.Left + initialBounds.Right) / 2.0;
+        var startY = initialBounds.GroundY;
         _engine.Initialize(startX, startY);
 
         _lastTick = DateTime.UtcNow;
@@ -234,7 +236,7 @@ public partial class MainWindow : Window
     /// </summary>
     private double ResolveHouseFeetY(double houseScreenY)
     {
-        var spriteHeight = _atlas.GetClip("Idle").FrameRects[0].Height * _settings.SpriteScale;
+        var spriteHeight = _atlas.GetClip("Idle").FrameRects[0].Height * _settings.SpriteScale * Math.Max(0.5, RenderScaling);
         var screenTop = (Screens.Primary ?? Screens.All[0]).Bounds.Y;
 
         return Math.Max(houseScreenY + spriteHeight / 2.0, screenTop + spriteHeight);
@@ -392,15 +394,18 @@ public partial class MainWindow : Window
         _engine.Tick(dt);
         UpdateHousePhase(dt);
 
-        // Follows the pet's physics elevation, not just its horizontal position — otherwise a
-        // jump would rise higher than this small window's own fixed viewport can contain and
-        // get clipped out of view for however long it's above that height, rather than moving
-        // the window itself to keep the pet in view the whole time.
-        var groundLocalY = Height * RenderConstants.GroundAnchorRatio;
-        var physicsHeight = Math.Max(0, _engine.CurrentBounds.GroundY - _engine.Body.Y);
-        var winX = _engine.Body.X - Width / 2.0;
-        var winY = _engine.CurrentBounds.GroundY - groundLocalY - physicsHeight;
-        Position = new PixelPoint((int)winX, (int)winY);
+        // Follows the pet's physics elevation, converting logical DIP dimensions through
+        // RenderScaling into physical screen pixels so the feet sit cleanly on top of the taskbar
+        // at 100%, 125%, 150%, and 200% Windows scaling.
+        var (winX, winY) = Win32MonitorBoundsReader.ComputePetWindowPosition(
+            _engine.Body.X,
+            _engine.Body.Y,
+            _engine.CurrentBounds.GroundY,
+            Width,
+            Height,
+            RenderConstants.GroundAnchorRatio,
+            RenderScaling);
+        Position = new PixelPoint(winX, winY);
 
         UpdateClickThrough();
 
@@ -427,8 +432,8 @@ public partial class MainWindow : Window
         }
 
         var cursor = _engine.StateMachine.Context.Cursor;
-        var local = new Point(cursor.X - Position.X, cursor.Y - Position.Y);
-        var overSprite = _canvas.HitTestSprite(local);
+        var (lx, ly) = Win32MonitorBoundsReader.ScreenToLocalDip(cursor.X, cursor.Y, Position.X, Position.Y, RenderScaling);
+        var overSprite = _canvas.HitTestSprite(new Point(lx, ly));
         Win32WindowInterop.SetClickThrough(_hwnd, !overSprite);
     }
 

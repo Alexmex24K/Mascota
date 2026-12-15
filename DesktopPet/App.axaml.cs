@@ -22,8 +22,10 @@ using DesktopPet.Core.Physics;
 using DesktopPet.Core.Rendering;
 using DesktopPet.Core.StateMachine;
 using DesktopPet.Core.StateMachine.States;
+using DesktopPet.Core.Voice;
 using DesktopPet.Helpers;
 using DesktopPet.Services;
+using DesktopPet.Services.Voice;
 using DesktopPet.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -87,6 +89,7 @@ public partial class App : Application
             desktop.Exit += (_, _) =>
             {
                 _serviceProvider?.GetService<Win32GlobalHotkeyService>()?.Dispose();
+                _serviceProvider?.GetService<VoiceOrchestratorService>()?.Dispose();
                 _serviceProvider?.GetService<ReminderPomodoroService>()?.Dispose();
             };
         }
@@ -267,6 +270,52 @@ public partial class App : Application
                 }
             });
             hotkeys.Start(appPrefs.Current.GlobalHotkey);
+
+            // Push-to-Talk voice pipeline (global WH_KEYBOARD_LL hook + WinMM recorder + STT)
+            var voice = _serviceProvider!.GetRequiredService<VoiceOrchestratorService>();
+            voice.ListeningStarted += () => Dispatcher.UIThread.Post(() =>
+            {
+                var pttKey = string.IsNullOrWhiteSpace(appPrefs.Current.PushToTalkHotkey) ? "Mic" : appPrefs.Current.PushToTalkHotkey;
+                var hint = appPrefs.Current.PushToTalkToggleMode
+                    ? $"pulsa {pttKey} para enviar · Esc"
+                    : $"suelta {pttKey} · Esc";
+                input.SetMicButtonListening(true);
+                bubble.ShowListening(hint);
+            });
+            voice.AudioLevelUpdated += (rms, sec) => Dispatcher.UIThread.Post(() =>
+            {
+                bubble.UpdateListeningLevel(rms, sec);
+            });
+            voice.TranscribingStarted += () => Dispatcher.UIThread.Post(() =>
+            {
+                input.SetMicButtonListening(false);
+                bubble.ShowStreaming("Transcribiendo tu voz…", "voz");
+            });
+            voice.TranscriptReady += (transcript, engineUsed) => Dispatcher.UIThread.Post(() =>
+            {
+                input.SetMicButtonListening(false);
+                if (appPrefs.Current.VoiceAutoSend)
+                {
+                    _ = input.SubmitVoicePromptAsync(transcript, engineUsed);
+                }
+                else
+                {
+                    bubble.DismissThinking();
+                    input.SetDraftFromVoice(transcript);
+                }
+            });
+            voice.VoiceFailed += err => Dispatcher.UIThread.Post(() =>
+            {
+                input.SetMicButtonListening(false);
+                bubble.Show(new AssistantAnswer(false, err, "voz"));
+            });
+            voice.VoiceCancelled += () => Dispatcher.UIThread.Post(() =>
+            {
+                input.SetMicButtonListening(false);
+                bubble.DismissListening();
+                bubble.DismissThinking();
+            });
+            voice.StartHook();
 
             // Pomodoro & natural-language reminders with celebratory jump + water bubbles
             var reminders = _serviceProvider!.GetRequiredService<ReminderPomodoroService>();
@@ -471,6 +520,12 @@ public partial class App : Application
         services.AddSingleton<CloudAndFileService>();
         services.AddSingleton<WindowsDesktopActionExecutor>();
         services.AddSingleton<IDesktopActionExecutor>(sp => sp.GetRequiredService<WindowsDesktopActionExecutor>());
+        services.AddSingleton<WinMmAudioRecorder>();
+        services.AddSingleton<Win32PushToTalkHookService>();
+        services.AddSingleton<ISpeechToTextProvider, GeminiAudioTranscriber>();
+        services.AddSingleton<ISpeechToTextProvider, GroqWhisperTranscriber>();
+        services.AddSingleton<ISpeechToTextProvider, WindowsSpeechTranscriber>();
+        services.AddSingleton<VoiceOrchestratorService>();
         services.AddSingleton<ActionConfirmWindow>();
         services.AddSingleton<AssistantService>();
         services.AddSingleton<AssistantInputWindow>();

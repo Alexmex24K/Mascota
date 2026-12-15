@@ -11,7 +11,7 @@
         Topmost="True"
         WindowStartupLocation="Manual"
         SizeToContent="Manual"
-        Width="474"
+        Width="540"
         Height="126">
     <Window.Styles>
         <Style Selector="Button.pixelSend">
@@ -99,12 +99,19 @@
                            Text="Enter · Esc" />
             </Grid>
 
-            <Button Name="SendButton"
-                    Classes="pixelSend"
-                    DockPanel.Dock="Right"
-                    Margin="8,0,0,0"
-                    Width="84"
-                    Content="Enviar" />
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0">
+                <Button Name="MicButton"
+                        Classes="pixelChip"
+                        Width="68"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
+                        Content="Hablar"
+                        ToolTip.Tip="Manten pulsado para hablar (o usa F8 desde cualquier app)" />
+                <Button Name="SendButton"
+                        Classes="pixelSend"
+                        Width="78"
+                        Content="Enviar" />
+            </StackPanel>
 
             <TextBox Name="PromptBox"
                      AcceptsReturn="False"

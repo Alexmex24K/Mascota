@@ -12,7 +12,9 @@ using DesktopPet.Core.Assistant;
 using DesktopPet.Core.Configuration;
 using DesktopPet.Core.Input;
 using DesktopPet.Core.Rendering;
+using DesktopPet.Core.Voice;
 using DesktopPet.Services;
+using DesktopPet.Services.Voice;
 using Microsoft.Extensions.Logging;
 
 namespace DesktopPet.UI;
@@ -39,12 +41,21 @@ public partial class AssistantSetupWindow : Window
         ("Alto (high — razonamiento profundo)", "high"),
     };
 
+    private static readonly VoiceEngineMode[] VoiceEngineOptions =
+    {
+        VoiceEngineMode.Auto,
+        VoiceEngineMode.GeminiAudio,
+        VoiceEngineMode.GroqWhisper,
+        VoiceEngineMode.WindowsOffline,
+    };
+
     private readonly AssistantService _assistant;
     private readonly ApiKeyStore _keys;
     private readonly AssistantPrefsStore _prefs;
     private readonly DisplayPrefsStore _displayPrefs;
     private readonly AppPrefsStore _appPrefs;
     private readonly Win32GlobalHotkeyService _hotkeys;
+    private readonly VoiceOrchestratorService _voice;
     private readonly IWindowsStartupService _startup;
     private readonly AvaloniaScreenBoundsProvider _boundsProvider;
     private readonly PetEngineService _engine;
@@ -56,7 +67,7 @@ public partial class AssistantSetupWindow : Window
     private Button _tabSystemButton = null!;
     private StackPanel _tabAiPanel = null!;
     private StackPanel _tabPetPanel = null!;
-    private StackPanel _tabSystemPanel = null!;
+    private ScrollViewer _tabSystemScroll = null!;
 
     private ComboBox _providerPicker = null!;
     private TextBlock _providerNote = null!;
@@ -75,6 +86,17 @@ public partial class AssistantSetupWindow : Window
     private TextBlock _hotkeyDisplayText = null!;
     private TextBlock _hotkeyHint = null!;
     private Button _recordHotkeyButton = null!;
+    private TextBlock _pttDisplayText = null!;
+    private TextBlock _pttHint = null!;
+    private Button _recordPttButton = null!;
+    private ComboBox _voiceEnginePicker = null!;
+    private StackPanel _groqKeyPanel = null!;
+    private TextBox _groqKeyBox = null!;
+    private TextBlock _groqKeyStatus = null!;
+    private ComboBox _voiceMicPicker = null!;
+    private CheckBox _voiceAutoSendCheck = null!;
+    private CheckBox _voiceToggleModeCheck = null!;
+    private CheckBox _voicePauseMusicCheck = null!;
     private NumericUpDown _pomoWorkInput = null!;
     private NumericUpDown _pomoBreakInput = null!;
     private CheckBox _startupCheck = null!;
@@ -95,8 +117,10 @@ public partial class AssistantSetupWindow : Window
     private AssistantProviderSettings _selectedProvider;
     private IReadOnlyList<string> _loadedModels = Array.Empty<string>();
     private IReadOnlyList<DisplayScreenInfo> _availableScreens = Array.Empty<DisplayScreenInfo>();
+    private IReadOnlyList<string> _availableMics = Array.Empty<string>();
     private bool _populatingUi;
     private bool _recordingHotkey;
+    private bool _recordingPtt;
 
     /// <summary>Raised once a key/model configuration has been proven and stored.</summary>
     public event Action? Configured;
@@ -117,6 +141,7 @@ public partial class AssistantSetupWindow : Window
         DisplayPrefsStore displayPrefs,
         AppPrefsStore appPrefs,
         Win32GlobalHotkeyService hotkeys,
+        VoiceOrchestratorService voice,
         IWindowsStartupService startup,
         AvaloniaScreenBoundsProvider boundsProvider,
         PetEngineService engine,
@@ -129,6 +154,7 @@ public partial class AssistantSetupWindow : Window
         _displayPrefs = displayPrefs;
         _appPrefs = appPrefs;
         _hotkeys = hotkeys;
+        _voice = voice;
         _startup = startup;
         _boundsProvider = boundsProvider;
         _engine = engine;
@@ -145,7 +171,7 @@ public partial class AssistantSetupWindow : Window
         _tabSystemButton = this.FindControl<Button>("TabSystemButton")!;
         _tabAiPanel = this.FindControl<StackPanel>("TabAiPanel")!;
         _tabPetPanel = this.FindControl<StackPanel>("TabPetPanel")!;
-        _tabSystemPanel = this.FindControl<StackPanel>("TabSystemPanel")!;
+        _tabSystemScroll = this.FindControl<ScrollViewer>("TabSystemScroll")!;
 
         _providerPicker = this.FindControl<ComboBox>("ProviderPicker")!;
         _providerNote = this.FindControl<TextBlock>("ProviderNote")!;
@@ -170,6 +196,17 @@ public partial class AssistantSetupWindow : Window
         _hotkeyDisplayText = this.FindControl<TextBlock>("HotkeyDisplayText")!;
         _hotkeyHint = this.FindControl<TextBlock>("HotkeyHint")!;
         _recordHotkeyButton = this.FindControl<Button>("RecordHotkeyButton")!;
+        _pttDisplayText = this.FindControl<TextBlock>("PttDisplayText")!;
+        _pttHint = this.FindControl<TextBlock>("PttHint")!;
+        _recordPttButton = this.FindControl<Button>("RecordPttButton")!;
+        _voiceEnginePicker = this.FindControl<ComboBox>("VoiceEnginePicker")!;
+        _groqKeyPanel = this.FindControl<StackPanel>("GroqKeyPanel")!;
+        _groqKeyBox = this.FindControl<TextBox>("GroqKeyBox")!;
+        _groqKeyStatus = this.FindControl<TextBlock>("GroqKeyStatus")!;
+        _voiceMicPicker = this.FindControl<ComboBox>("VoiceMicPicker")!;
+        _voiceAutoSendCheck = this.FindControl<CheckBox>("VoiceAutoSendCheck")!;
+        _voiceToggleModeCheck = this.FindControl<CheckBox>("VoiceToggleModeCheck")!;
+        _voicePauseMusicCheck = this.FindControl<CheckBox>("VoicePauseMusicCheck")!;
         _pomoWorkInput = this.FindControl<NumericUpDown>("PomoWorkInput")!;
         _pomoBreakInput = this.FindControl<NumericUpDown>("PomoBreakInput")!;
         _startupCheck = this.FindControl<CheckBox>("StartupCheck")!;
@@ -206,9 +243,10 @@ public partial class AssistantSetupWindow : Window
     private void SelectTab(int index)
     {
         StopRecordingHotkey();
+        StopRecordingPtt();
         _tabAiPanel.IsVisible = index == 0;
         _tabPetPanel.IsVisible = index == 1;
-        _tabSystemPanel.IsVisible = index == 2;
+        _tabSystemScroll.IsVisible = index == 2;
 
         SetTabStyle(_tabAiButton, index == 0);
         SetTabStyle(_tabPetButton, index == 1);
@@ -276,6 +314,83 @@ public partial class AssistantSetupWindow : Window
         this.FindControl<Button>("ClearHotkeyButton")!.Click += (_, _) => ApplyHotkey(string.Empty);
         this.FindControl<Button>("ResetHotkeyButton")!.Click += (_, _) => ApplyHotkey(HotkeySpec.Default.Format());
 
+        _recordPttButton.Click += (_, _) => TogglePttRecording();
+        this.FindControl<Button>("ClearPttButton")!.Click += (_, _) => ApplyPttHotkey(string.Empty);
+        this.FindControl<Button>("ResetPttButton")!.Click += (_, _) => ApplyPttHotkey(PushToTalkKeySpec.Default.Format());
+
+        _voiceEnginePicker.ItemsSource = VoiceEngineOptions.Select(VoiceEngineModeHelper.DisplayLabel).ToArray();
+        _voiceEnginePicker.SelectionChanged += (_, _) =>
+        {
+            if (_populatingUi) return;
+            var idx = Math.Clamp(_voiceEnginePicker.SelectedIndex, 0, VoiceEngineOptions.Length - 1);
+            var mode = VoiceEngineOptions[idx];
+            _appPrefs.Current.VoiceEngine = VoiceEngineModeHelper.ToConfigId(mode);
+            _appPrefs.Save();
+            UpdateGroqPanelVisibility();
+            SetStatus($"Interprete de voz: {VoiceEngineModeHelper.DisplayLabel(mode)}.", OkBrush);
+        };
+
+        this.FindControl<Button>("SaveGroqKeyButton")!.Click += (_, _) =>
+        {
+            var key = (_groqKeyBox.Text ?? string.Empty).Trim();
+            _keys.Save("groq", key);
+            _groqKeyBox.Text = string.Empty;
+            UpdateGroqPanelVisibility();
+            SetStatus(key.Length > 0 ? "Clave Groq guardada para Whisper v3 Turbo." : "Clave Groq borrada.", OkBrush);
+        };
+
+        this.FindControl<Button>("RefreshMicButton")!.Click += (_, _) =>
+        {
+            _populatingUi = true;
+            RefreshMicPicker();
+            _populatingUi = false;
+            SetStatus(
+                _availableMics.Count == 0
+                    ? "No se detectaron microfonos conectados en Windows."
+                    : $"{_availableMics.Count} microfono(s) detectado(s).",
+                _availableMics.Count == 0 ? ErrorBrush : OkBrush);
+        };
+
+        _voiceMicPicker.SelectionChanged += (_, _) =>
+        {
+            if (_populatingUi) return;
+            var idx = _voiceMicPicker.SelectedIndex;
+            _appPrefs.Current.VoiceMicrophoneName = idx > 0 && idx <= _availableMics.Count
+                ? _availableMics[idx - 1]
+                : string.Empty;
+            _appPrefs.Save();
+            SetStatus(
+                string.IsNullOrEmpty(_appPrefs.Current.VoiceMicrophoneName)
+                    ? "Microfono: predeterminado de Windows."
+                    : $"Microfono seleccionado: {_appPrefs.Current.VoiceMicrophoneName}.",
+                OkBrush);
+        };
+
+        _voiceAutoSendCheck.IsCheckedChanged += (_, _) =>
+        {
+            if (_populatingUi) return;
+            _appPrefs.Current.VoiceAutoSend = _voiceAutoSendCheck.IsChecked == true;
+            _appPrefs.Save();
+            SetStatus(_appPrefs.Current.VoiceAutoSend ? "Voz: envio automatico al soltar activado." : "Voz: dictara en la caja para revisar antes de enviar.", OkBrush);
+        };
+
+        _voiceToggleModeCheck.IsCheckedChanged += (_, _) =>
+        {
+            if (_populatingUi) return;
+            _appPrefs.Current.PushToTalkToggleMode = _voiceToggleModeCheck.IsChecked == true;
+            _appPrefs.Save();
+            _voice.UpdateHotkey(_appPrefs.Current.PushToTalkHotkey, _appPrefs.Current.PushToTalkToggleMode);
+            SetStatus(_appPrefs.Current.PushToTalkToggleMode ? "Voz en modo toque (1 toque empieza, 1 toque envia)." : "Voz en modo mantener pulsado (Push-to-Talk).", OkBrush);
+        };
+
+        _voicePauseMusicCheck.IsCheckedChanged += (_, _) =>
+        {
+            if (_populatingUi) return;
+            _appPrefs.Current.VoicePauseMusicWhileTalking = _voicePauseMusicCheck.IsChecked == true;
+            _appPrefs.Save();
+            SetStatus(_appPrefs.Current.VoicePauseMusicWhileTalking ? "La musica se pausara mientras hablas." : "La musica seguira sonando mientras hablas.", OkBrush);
+        };
+
         _pomoWorkInput.ValueChanged += (_, _) =>
         {
             if (_populatingUi) return;
@@ -337,12 +452,15 @@ public partial class AssistantSetupWindow : Window
     public void ShowSetup()
     {
         StopRecordingHotkey();
+        StopRecordingPtt();
         _populatingUi = true;
         try
         {
             RefreshProviderListLabels();
             RefreshScreenPicker();
+            RefreshMicPicker();
             _keyBox.Text = string.Empty;
+            _groqKeyBox.Text = string.Empty;
             _lengthHint.Text = string.Empty;
             _fastDefaultCheck.IsChecked = _appPrefs.Current.FastModeDefault;
             _musicVibeCheck.IsChecked = _appPrefs.Current.MusicVibeEnabled;
@@ -352,7 +470,15 @@ public partial class AssistantSetupWindow : Window
             _desktopCommandsCheck.IsChecked = _appPrefs.Current.DesktopCommandsEnabled;
             _fileCloudCommandsCheck.IsChecked = _appPrefs.Current.FileAndCloudCommandsEnabled;
             _cliCommandsCheck.IsChecked = _appPrefs.Current.CliCommandsEnabled;
+            _voiceAutoSendCheck.IsChecked = _appPrefs.Current.VoiceAutoSend;
+            _voiceToggleModeCheck.IsChecked = _appPrefs.Current.PushToTalkToggleMode;
+            _voicePauseMusicCheck.IsChecked = _appPrefs.Current.VoicePauseMusicWhileTalking;
+            var activeMode = VoiceEngineModeHelper.Parse(_appPrefs.Current.VoiceEngine);
+            var modeIdx = Array.IndexOf(VoiceEngineOptions, activeMode);
+            _voiceEnginePicker.SelectedIndex = modeIdx >= 0 ? modeIdx : 0;
+            UpdateGroqPanelVisibility();
             RefreshHotkeyDisplay();
+            RefreshPttDisplay();
             HighlightActiveSkin(_appPrefs.Current.PaletteId);
             UpdateSelectedProviderUi();
         }
@@ -447,6 +573,24 @@ public partial class AssistantSetupWindow : Window
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
+        if (_recordingPtt)
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                StopRecordingPtt();
+                return;
+            }
+
+            if (PushToTalkKeySpec.TryFromAvaloniaKey(e.KeyModifiers, e.Key, out var pttSpec))
+            {
+                e.Handled = true;
+                ApplyPttHotkey(pttSpec.Format());
+            }
+
+            return;
+        }
+
         if (_recordingHotkey)
         {
             if (e.Key == Key.Escape)
@@ -470,6 +614,108 @@ public partial class AssistantSetupWindow : Window
             e.Handled = true;
             Hide();
         }
+    }
+
+    private void TogglePttRecording()
+    {
+        if (_recordingPtt)
+        {
+            StopRecordingPtt();
+            return;
+        }
+
+        StopRecordingHotkey();
+        _recordingPtt = true;
+        _voice.SetRebindPaused(true);
+        _recordPttButton.Content = "Cancelar";
+        _pttDisplayText.Text = "Presiona una tecla (ej. F8)...";
+        _pttHint.Text = "Pulsa F1-F12, RightCtrl, Pause o combinacion (Esc para cancelar).";
+    }
+
+    private void StopRecordingPtt()
+    {
+        if (!_recordingPtt)
+        {
+            return;
+        }
+
+        _recordingPtt = false;
+        _voice.SetRebindPaused(false);
+        _recordPttButton.Content = "Grabar...";
+        RefreshPttDisplay();
+        _pttHint.Text = "Manten pulsada la tecla para hablar y sueltala para ejecutar (ej. F8, F9, RightCtrl o Ctrl+Alt+V).";
+    }
+
+    private void RefreshPttDisplay()
+    {
+        var label = _appPrefs.Current.PushToTalkHotkey;
+        _pttDisplayText.Text = string.IsNullOrWhiteSpace(label) ? "(Desactivado)" : label;
+    }
+
+    private void ApplyPttHotkey(string keyText)
+    {
+        StopRecordingPtt();
+        if (string.IsNullOrWhiteSpace(keyText))
+        {
+            _voice.UpdateHotkey(string.Empty, _appPrefs.Current.PushToTalkToggleMode);
+            _appPrefs.Current.PushToTalkHotkey = string.Empty;
+            _appPrefs.Save();
+            RefreshPttDisplay();
+            HotkeyChanged?.Invoke();
+            SetStatus("Tecla Push-to-Talk desactivada.", OkBrush);
+            return;
+        }
+
+        if (_voice.UpdateHotkey(keyText, _appPrefs.Current.PushToTalkToggleMode))
+        {
+            _appPrefs.Current.PushToTalkHotkey = keyText;
+            _appPrefs.Save();
+            RefreshPttDisplay();
+            HotkeyChanged?.Invoke();
+            SetStatus($"Tecla Pulsar para hablar activa: {keyText}.", OkBrush);
+        }
+        else
+        {
+            SetStatus("Tecla invalida para Pulsar para hablar. Usa F1-F12, RightCtrl o Ctrl/Alt+tecla.", ErrorBrush);
+        }
+    }
+
+    private void UpdateGroqPanelVisibility()
+    {
+        var mode = VoiceEngineModeHelper.Parse(_appPrefs.Current.VoiceEngine);
+        _groqKeyPanel.IsVisible = mode == VoiceEngineMode.GroqWhisper;
+        _groqKeyStatus.Text = _keys.Has("groq")
+            ? "Clave Groq guardada y lista (whisper-large-v3-turbo)."
+            : "Sin clave Groq guardada. Dejala vacia para borrarla o pega tu clave gratuita.";
+    }
+
+    private void RefreshMicPicker()
+    {
+        _availableMics = _voice.ListMicrophones();
+        var items = new List<string>(_availableMics.Count + 1)
+        {
+            _availableMics.Count == 0
+                ? "Predeterminado de Windows (ningun microfono conectado)"
+                : "Predeterminado de Windows",
+        };
+        items.AddRange(_availableMics);
+        _voiceMicPicker.ItemsSource = items;
+
+        var saved = _appPrefs.Current.VoiceMicrophoneName;
+        var foundIdx = -1;
+        if (!string.IsNullOrWhiteSpace(saved))
+        {
+            for (var i = 0; i < _availableMics.Count; i++)
+            {
+                if (string.Equals(_availableMics[i], saved, StringComparison.OrdinalIgnoreCase))
+                {
+                    foundIdx = i + 1;
+                    break;
+                }
+            }
+        }
+
+        _voiceMicPicker.SelectedIndex = foundIdx >= 0 ? foundIdx : 0;
     }
 
     private void RefreshScreenPicker()

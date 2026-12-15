@@ -32,6 +32,7 @@ public partial class AssistantBubbleWindow : Window
     {
         Hidden,
         Emerging,
+        Listening,
         Thinking,
         Streaming,
         Showing,
@@ -59,6 +60,7 @@ public partial class AssistantBubbleWindow : Window
     private BubbleState _state = BubbleState.Hidden;
     private double _elapsed;
     private bool _targetIsThinking;
+    private bool _targetIsListening;
     private bool _targetIsStreaming;
     private double _emergeStartScale;
     private double _emergeDuration = EmergeSeconds;
@@ -152,6 +154,7 @@ public partial class AssistantBubbleWindow : Window
         _shownFor = 0;
         _hovered = false;
         _targetIsThinking = true;
+        _targetIsListening = false;
         _targetIsStreaming = false;
 
         _canvas.SetThinking();
@@ -177,6 +180,67 @@ public partial class AssistantBubbleWindow : Window
     }
 
     /// <summary>
+    /// Displays the compact pixel-art Push-to-Talk listening indicator with a live audio meter above
+    /// the octopus while the user is speaking.
+    /// </summary>
+    public void ShowListening(string hint)
+    {
+        _linkValidationCts?.Cancel();
+        _linkValidationCts = null;
+
+        _linkUrl = null;
+        _currentBody = string.Empty;
+        _currentAnswer = null;
+        _shownFor = 0;
+        _hovered = false;
+        _targetIsListening = true;
+        _targetIsThinking = false;
+        _targetIsListening = false;
+        _targetIsStreaming = false;
+
+        _canvas.SetListening(hint);
+        Width = AssistantBubbleCanvas.ListeningWidth;
+        Height = AssistantBubbleCanvas.ListeningHeight;
+
+        _state = BubbleState.Emerging;
+        _elapsed = 0;
+        _emergeStartScale = 0;
+        _emergeDuration = 0.14;
+        _canvas.Scale = 0;
+
+        if (_hwnd != IntPtr.Zero)
+        {
+            Win32WindowInterop.SetClickThrough(_hwnd, true);
+        }
+
+        EnsureTimerRunning();
+        Reposition();
+        _bubbles.BeginAssistant();
+        _logger.LogDebug("Showing voice listening indicator");
+    }
+
+    /// <summary>Updates the live audio waveform bar height and elapsed seconds while listening.</summary>
+    public void UpdateListeningLevel(float rms, double elapsedSeconds)
+    {
+        if (!_canvas.IsListening)
+        {
+            return;
+        }
+
+        _canvas.AudioLevel = rms;
+        _canvas.ListeningSeconds = elapsedSeconds;
+    }
+
+    /// <summary>Dismisses the listening bubble immediately when cancelled via Escape.</summary>
+    public void DismissListening()
+    {
+        if (_state == BubbleState.Listening || (_state == BubbleState.Emerging && _targetIsListening))
+        {
+            Dismiss();
+        }
+    }
+
+    /// <summary>
     /// Renders live SSE response tokens as soon as the first visible word arrives, expanding the
     /// thinking indicator smoothly into the answer bubble without waiting for completion.
     /// </summary>
@@ -195,7 +259,9 @@ public partial class AssistantBubbleWindow : Window
         }
 
         _lastStreamRenderUtc = now;
-        var fromThinking = _state == BubbleState.Thinking || (_state == BubbleState.Emerging && _targetIsThinking);
+        var fromThinking = _state == BubbleState.Thinking ||
+                           _state == BubbleState.Listening ||
+                           (_state == BubbleState.Emerging && (_targetIsThinking || _targetIsListening));
 
         var ceiling = (Screens.Primary ?? Screens.All[0]).Bounds.Height * MaxHeightFraction;
         var footer = $"vía {providerName} · escribiendo…";
@@ -212,6 +278,7 @@ public partial class AssistantBubbleWindow : Window
         _linkUrl = null;
         _currentBody = partialText;
         _targetIsThinking = false;
+        _targetIsListening = false;
         _targetIsStreaming = true;
         _canvas.SetAnswer(display, footer, isError: false, linkLabel: string.Empty, showActions: false);
         Width = AssistantBubbleCanvas.BubbleWidth;
@@ -257,7 +324,9 @@ public partial class AssistantBubbleWindow : Window
         _linkValidationCts = null;
 
         var assistant = _settings.Assistant;
-        var fromThinking = _state == BubbleState.Thinking || (_state == BubbleState.Emerging && _targetIsThinking);
+        var fromThinking = _state == BubbleState.Thinking ||
+                           _state == BubbleState.Listening ||
+                           (_state == BubbleState.Emerging && (_targetIsThinking || _targetIsListening));
         var fromStreaming = _state == BubbleState.Streaming || (_state == BubbleState.Emerging && _targetIsStreaming);
 
         // Only a real reply can carry a source. When PendingLink is set, we show the bubble
@@ -297,6 +366,7 @@ public partial class AssistantBubbleWindow : Window
         _currentBody = body;
         _currentAnswer = answer;
         _targetIsThinking = false;
+        _targetIsListening = false;
         _targetIsStreaming = false;
         _canvas.SetAnswer(body, footer, !answer.Ok, link?.Label ?? string.Empty, showActions);
         Width = AssistantBubbleCanvas.BubbleWidth;
@@ -559,7 +629,7 @@ public partial class AssistantBubbleWindow : Window
         {
             case BubbleState.Emerging:
             {
-                if (_targetIsThinking)
+                if (_targetIsThinking || _targetIsListening)
                 {
                     _canvas.ThinkingTime += dt;
                 }
@@ -569,7 +639,11 @@ public partial class AssistantBubbleWindow : Window
                 if (t >= 1)
                 {
                     _canvas.Scale = 1;
-                    if (_targetIsThinking)
+                    if (_targetIsListening)
+                    {
+                        _state = BubbleState.Listening;
+                    }
+                    else if (_targetIsThinking)
                     {
                         _state = BubbleState.Thinking;
                     }
@@ -591,6 +665,7 @@ public partial class AssistantBubbleWindow : Window
                 break;
             }
 
+            case BubbleState.Listening:
             case BubbleState.Thinking:
             {
                 _canvas.Scale = 1;
@@ -668,18 +743,21 @@ public partial class AssistantBubbleWindow : Window
     private void Reposition()
     {
         var bounds = _engine.CurrentBounds;
+        var scale = Math.Max(0.5, RenderScaling);
+        var physicalW = Width * scale;
+        var physicalH = Height * scale;
         var anchorX = _engine.Body.X;
-        var anchorY = bounds.GroundY - _settings.MusicBubble.AnchorHeightAboveGround;
+        var anchorY = bounds.GroundY - _settings.MusicBubble.AnchorHeightAboveGround * scale;
 
-        var x = anchorX - Width / 2.0;
-        var maxX = bounds.Right - Width;
+        var x = anchorX - physicalW / 2.0;
+        var maxX = bounds.Right - physicalW;
         if (maxX >= bounds.Left)
         {
             x = Math.Clamp(x, bounds.Left, maxX);
         }
 
-        _canvas.TailOffsetX = anchorX - (x + Width / 2.0);
-        Position = new PixelPoint((int)x, (int)(anchorY - Height));
+        _canvas.TailOffsetX = (anchorX - (x + physicalW / 2.0)) / scale;
+        Position = new PixelPoint((int)Math.Round(x), (int)Math.Round(anchorY - physicalH));
     }
 
     private static double Smoothstep(double t) => t * t * (3 - 2 * t);

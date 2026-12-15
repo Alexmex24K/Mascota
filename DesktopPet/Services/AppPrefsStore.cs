@@ -16,6 +16,14 @@ public sealed class AppPrefsData
     public bool DesktopCommandsEnabled { get; set; } = true;
     public bool FileAndCloudCommandsEnabled { get; set; } = true;
     public bool CliCommandsEnabled { get; set; } = false;
+
+    // Push-to-Talk voice preferences
+    public string PushToTalkHotkey { get; set; } = "F8";
+    public bool PushToTalkToggleMode { get; set; } = false;
+    public bool VoiceAutoSend { get; set; } = true;
+    public string VoiceEngine { get; set; } = "auto";
+    public string VoiceMicrophoneName { get; set; } = "";
+    public bool VoicePauseMusicWhileTalking { get; set; } = false;
 }
 
 /// <summary>
@@ -80,6 +88,9 @@ public sealed class AppPrefsStore
                 loaded.PomodoroBreakMinutes = Math.Clamp(loaded.PomodoroBreakMinutes, 1, 60);
                 loaded.PaletteId = string.IsNullOrWhiteSpace(loaded.PaletteId) ? "classic" : loaded.PaletteId.Trim();
                 loaded.GlobalHotkey ??= "Alt+Space";
+                loaded.PushToTalkHotkey ??= "F8";
+                loaded.VoiceEngine = string.IsNullOrWhiteSpace(loaded.VoiceEngine) ? "auto" : loaded.VoiceEngine.Trim();
+                loaded.VoiceMicrophoneName ??= string.Empty;
                 _data = loaded;
             }
         }

@@ -5,17 +5,17 @@
   "columns": 7,
   "rows": 7,
   "animations": {
-    "Idle":     { "row": 0, "startColumn": 0, "frameCount": 4, "fps": 4,   "loop": true,  "priority": 0,  "bottomPadding": 10 },
-    "IdleAlt":  { "row": 1, "startColumn": 0, "frameCount": 4, "fps": 4,   "loop": true,  "priority": 0,  "bottomPadding": 10 },
+    "Idle":     { "row": 0, "startColumn": 0, "frameCount": 4, "fps": 4,   "loop": true,  "priority": 0,  "bottomPadding": 9 },
+    "IdleAlt":  { "row": 1, "startColumn": 0, "frameCount": 4, "fps": 4,   "loop": true,  "priority": 0,  "bottomPadding": 9 },
     "Walk":     { "row": 2, "startColumn": 0, "frameCount": 4, "fps": 6,   "loop": true,  "priority": 50, "bottomPadding": 10 },
 
-    "Emerge":   { "row": 3, "startColumn": 0, "frameCount": 6, "fps": 7,   "loop": false, "priority": 55, "bottomPadding": 10 },
+    "Emerge":   { "row": 3, "startColumn": 0, "frameCount": 6, "fps": 7,   "loop": false, "priority": 55, "bottomPadding": 9 },
 
     // Row 6 — the walk-cycle-with-hop/squash-frames row from Octopus Sprite Sheet.png that
     // nothing else uses (see README). Falling asleep plays its full 6 frames once (settling
     // down), then SleepingState switches to SleepLoop for the ongoing bob once it finishes.
-    "Sleep":     { "row": 6, "startColumn": 0, "frameCount": 6, "fps": 1.5, "loop": false, "priority": 60, "bottomPadding": 10 },
-    "SleepLoop": { "row": 6, "startColumn": 3, "frameCount": 3, "fps": 1.5, "loop": true,  "priority": 60, "bottomPadding": 10 },
+    "Sleep":     { "row": 6, "startColumn": 0, "frameCount": 6, "fps": 1.5, "loop": false, "priority": 60, "bottomPadding": 9 },
+    "SleepLoop": { "row": 6, "startColumn": 3, "frameCount": 3, "fps": 1.5, "loop": true,  "priority": 60, "bottomPadding": 9 },
 
     // A brief look around, played over the held last frame of Submerge when the cursor has been
     // parked on top of the pet long enough that staying perfectly still reads as dead.

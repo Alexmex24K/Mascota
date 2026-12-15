@@ -311,69 +311,136 @@
                 </StackPanel>
 
                 <!-- TAB 3: Atajos y Sistema -->
-                <StackPanel Name="TabSystemPanel" Spacing="12" IsVisible="False">
-                    <StackPanel Spacing="6">
-                        <TextBlock Classes="step" Text="1 · Atajo global de teclado para abrir el prompt" />
-                        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
-                            <Border Grid.Column="0" Name="HotkeyDisplayBorder"
-                                    Background="{DynamicResource ThemeOutline}"
-                                    BorderBrush="{DynamicResource ThemeAccent}"
-                                    BorderThickness="2" Padding="10,7">
-                                <TextBlock Name="HotkeyDisplayText"
-                                           FontFamily="Consolas" FontSize="13" FontWeight="Bold"
-                                           Foreground="{DynamicResource ThemeAccent}"
-                                           Text="Alt+Space" />
-                            </Border>
-                            <Button Grid.Column="1" Name="RecordHotkeyButton" Classes="pixelBtn" Content="Grabar..." Margin="6,0,0,0" />
-                            <Button Grid.Column="2" Name="ClearHotkeyButton" Classes="pixelBtn" Content="Quitar" Margin="6,0,0,0" />
-                            <Button Grid.Column="3" Name="ResetHotkeyButton" Classes="pixelBtn" Content="Defecto" Margin="6,0,0,0" />
-                        </Grid>
-                        <TextBlock Name="HotkeyHint" Classes="p"
-                                   Text="Pulsa 'Grabar...' y presiona Ctrl/Alt/Shift + una tecla (ej. Alt+Space o Ctrl+Shift+P)." />
+                <ScrollViewer Name="TabSystemScroll" IsVisible="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,6,0">
+                    <StackPanel Name="TabSystemPanel" Spacing="11">
+                        <StackPanel Spacing="6">
+                            <TextBlock Classes="step" Text="1 · Atajo global de teclado para abrir el prompt" />
+                            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                                <Border Grid.Column="0" Name="HotkeyDisplayBorder"
+                                        Background="{DynamicResource ThemeOutline}"
+                                        BorderBrush="{DynamicResource ThemeAccent}"
+                                        BorderThickness="2" Padding="10,7">
+                                    <TextBlock Name="HotkeyDisplayText"
+                                               FontFamily="Consolas" FontSize="13" FontWeight="Bold"
+                                               Foreground="{DynamicResource ThemeAccent}"
+                                               Text="Alt+Space" />
+                                </Border>
+                                <Button Grid.Column="1" Name="RecordHotkeyButton" Classes="pixelBtn" Content="Grabar..." Margin="6,0,0,0" />
+                                <Button Grid.Column="2" Name="ClearHotkeyButton" Classes="pixelBtn" Content="Quitar" Margin="6,0,0,0" />
+                                <Button Grid.Column="3" Name="ResetHotkeyButton" Classes="pixelBtn" Content="Defecto" Margin="6,0,0,0" />
+                            </Grid>
+                            <TextBlock Name="HotkeyHint" Classes="p"
+                                       Text="Pulsa 'Grabar...' y presiona Ctrl/Alt/Shift + una tecla (ej. Alt+Space o Ctrl+Shift+P)." />
+                        </StackPanel>
+
+                        <Rectangle Height="2" Fill="{DynamicResource ThemeElevated}" />
+
+                        <StackPanel Spacing="6">
+                            <TextBlock Classes="step" Text="2 · Voz — Pulsar para hablar (Push-to-Talk)" />
+                            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                                <Border Grid.Column="0"
+                                        Background="{DynamicResource ThemeOutline}"
+                                        BorderBrush="{DynamicResource ThemeAccent}"
+                                        BorderThickness="2" Padding="10,7">
+                                    <TextBlock Name="PttDisplayText"
+                                               FontFamily="Consolas" FontSize="13" FontWeight="Bold"
+                                               Foreground="{DynamicResource ThemeAccent}"
+                                               Text="F8" />
+                                </Border>
+                                <Button Grid.Column="1" Name="RecordPttButton" Classes="pixelBtn" Content="Grabar..." Margin="6,0,0,0" />
+                                <Button Grid.Column="2" Name="ClearPttButton" Classes="pixelBtn" Content="Quitar" Margin="6,0,0,0" />
+                                <Button Grid.Column="3" Name="ResetPttButton" Classes="pixelBtn" Content="F8" Margin="6,0,0,0" />
+                            </Grid>
+                            <TextBlock Name="PttHint" Classes="p"
+                                       Text="Manten pulsada la tecla para hablar y sueltala para ejecutar (ej. F8, F9, RightCtrl o Ctrl+Alt+V)." />
+
+                            <Grid ColumnDefinitions="Auto,*" Margin="0,2,0,0">
+                                <TextBlock Grid.Column="0" Text="Interprete:" VerticalAlignment="Center" Margin="0,0,8,0"
+                                           FontFamily="Consolas" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeAccent}" />
+                                <ComboBox Grid.Column="1" Name="VoiceEnginePicker"
+                                          MinWidth="0" HorizontalAlignment="Stretch"
+                                          FontFamily="Consolas" FontSize="12"
+                                          Background="{DynamicResource ThemeOutline}" Foreground="{DynamicResource ThemeLight}"
+                                          BorderBrush="{DynamicResource ThemeShadow}" BorderThickness="2" CornerRadius="0" />
+                            </Grid>
+
+                            <StackPanel Name="GroqKeyPanel" Spacing="4" IsVisible="False">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBox Grid.Column="0" Name="GroqKeyBox"
+                                             PasswordChar="•"
+                                             Watermark="Clave API gratuita de Groq (console.groq.com)..."
+                                             FontFamily="Consolas" FontSize="11"
+                                             Background="{DynamicResource ThemeOutline}" Foreground="{DynamicResource ThemeLight}"
+                                             CaretBrush="{DynamicResource ThemeAccent}"
+                                             BorderBrush="{DynamicResource ThemeElevated}" BorderThickness="2" CornerRadius="0"
+                                             Padding="8,5" />
+                                    <Button Grid.Column="1" Name="SaveGroqKeyButton" Classes="pixelBtn" Content="Guardar Groq" Margin="6,0,0,0" />
+                                </Grid>
+                                <TextBlock Name="GroqKeyStatus" Classes="p" Text="" />
+                            </StackPanel>
+
+                            <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,2,0,0">
+                                <TextBlock Grid.Column="0" Text="Microfono:" VerticalAlignment="Center" Margin="0,0,8,0"
+                                           FontFamily="Consolas" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeAccent}" />
+                                <ComboBox Grid.Column="1" Name="VoiceMicPicker"
+                                          MinWidth="0" HorizontalAlignment="Stretch"
+                                          FontFamily="Consolas" FontSize="12"
+                                          Background="{DynamicResource ThemeOutline}" Foreground="{DynamicResource ThemeLight}"
+                                          BorderBrush="{DynamicResource ThemeShadow}" BorderThickness="2" CornerRadius="0" />
+                                <Button Grid.Column="2" Name="RefreshMicButton" Classes="pixelBtn" Content="Refrescar" Margin="6,0,0,0" />
+                            </Grid>
+
+                            <CheckBox Name="VoiceAutoSendCheck" Classes="pixelCheck"
+                                      Content="Enviar automaticamente al soltar (desmarcar para revisar texto)" />
+                            <CheckBox Name="VoiceToggleModeCheck" Classes="pixelCheck"
+                                      Content="Modo toque (1 toque empieza a grabar, 1 toque envia)" />
+                            <CheckBox Name="VoicePauseMusicCheck" Classes="pixelCheck"
+                                      Content="Pausar musica mientras hablo" />
+                        </StackPanel>
+
+                        <Rectangle Height="2" Fill="{DynamicResource ThemeElevated}" />
+
+                        <StackPanel Spacing="6">
+                            <TextBlock Classes="step" Text="3 · Temporizador Pomodoro (minutos)" />
+                            <Grid ColumnDefinitions="Auto,110,20,Auto,110">
+                                <TextBlock Grid.Column="0" Text="Enfoque:" VerticalAlignment="Center" Margin="0,0,8,0"
+                                           FontFamily="Consolas" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeAccent}" />
+                                <NumericUpDown Grid.Column="1" Name="PomoWorkInput" Minimum="1" Maximum="180" Value="25" FormatString="0"
+                                               FontFamily="Consolas" FontSize="12"
+                                               Background="{DynamicResource ThemeOutline}" Foreground="{DynamicResource ThemeLight}"
+                                               BorderBrush="{DynamicResource ThemeShadow}" BorderThickness="2" CornerRadius="0" />
+                                <TextBlock Grid.Column="3" Text="Descanso:" VerticalAlignment="Center" Margin="0,0,8,0"
+                                           FontFamily="Consolas" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeAccent}" />
+                                <NumericUpDown Grid.Column="4" Name="PomoBreakInput" Minimum="1" Maximum="60" Value="5" FormatString="0"
+                                               FontFamily="Consolas" FontSize="12"
+                                               Background="{DynamicResource ThemeOutline}" Foreground="{DynamicResource ThemeLight}"
+                                               BorderBrush="{DynamicResource ThemeShadow}" BorderThickness="2" CornerRadius="0" />
+                            </Grid>
+                            <TextBlock Classes="p" Text="Tambien puedes escribir o decir: 'pon un pomodoro' o 'avisame en 15 min...'." />
+                        </StackPanel>
+
+                        <Rectangle Height="2" Fill="{DynamicResource ThemeElevated}" />
+
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="step" Text="4 · Inicio automatico con Windows" />
+                            <CheckBox Name="StartupCheck" Classes="pixelCheck"
+                                      Content="Iniciar DesktopPet automaticamente al encender Windows" />
+                            <TextBlock Classes="p" Text="Se guarda en tu usuario actual (HKCU Run) sin permisos de administrador." />
+                        </StackPanel>
+
+                        <Rectangle Height="2" Fill="{DynamicResource ThemeElevated}" />
+
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="step" Text="5 · Permisos del pulpo sobre el PC" />
+                            <CheckBox Name="DesktopCommandsCheck" Classes="pixelCheck"
+                                      Content="Comandos del asistente (web, apps, ventanas, portapapeles, musica)" />
+                            <CheckBox Name="FileCloudCommandsCheck" Classes="pixelCheck"
+                                      Content="Gestion de archivos, notas y subida a nube (pide confirmacion)" />
+                            <CheckBox Name="CliCommandsCheck" Classes="pixelCheck"
+                                      Content="Comandos avanzados de terminal CLI (siempre pide confirmacion)" />
+                        </StackPanel>
                     </StackPanel>
-
-                    <Rectangle Height="2" Fill="{DynamicResource ThemeElevated}" />
-
-                    <StackPanel Spacing="6">
-                        <TextBlock Classes="step" Text="2 · Temporizador Pomodoro (minutos)" />
-                        <Grid ColumnDefinitions="Auto,110,20,Auto,110">
-                            <TextBlock Grid.Column="0" Text="Enfoque:" VerticalAlignment="Center" Margin="0,0,8,0"
-                                       FontFamily="Consolas" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeAccent}" />
-                            <NumericUpDown Grid.Column="1" Name="PomoWorkInput" Minimum="1" Maximum="180" Value="25" FormatString="0"
-                                           FontFamily="Consolas" FontSize="12"
-                                           Background="{DynamicResource ThemeOutline}" Foreground="{DynamicResource ThemeLight}"
-                                           BorderBrush="{DynamicResource ThemeShadow}" BorderThickness="2" CornerRadius="0" />
-                            <TextBlock Grid.Column="3" Text="Descanso:" VerticalAlignment="Center" Margin="0,0,8,0"
-                                       FontFamily="Consolas" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeAccent}" />
-                            <NumericUpDown Grid.Column="4" Name="PomoBreakInput" Minimum="1" Maximum="60" Value="5" FormatString="0"
-                                           FontFamily="Consolas" FontSize="12"
-                                           Background="{DynamicResource ThemeOutline}" Foreground="{DynamicResource ThemeLight}"
-                                           BorderBrush="{DynamicResource ThemeShadow}" BorderThickness="2" CornerRadius="0" />
-                        </Grid>
-                        <TextBlock Classes="p" Text="Tambien puedes escribir en el prompt: 'pon un pomodoro' o 'avisame en 15 min...'." />
-                    </StackPanel>
-
-                    <Rectangle Height="2" Fill="{DynamicResource ThemeElevated}" />
-
-                    <StackPanel Spacing="4">
-                        <TextBlock Classes="step" Text="3 · Inicio automatico con Windows" />
-                        <CheckBox Name="StartupCheck" Classes="pixelCheck"
-                                  Content="Iniciar DesktopPet automaticamente al encender Windows" />
-                        <TextBlock Classes="p" Text="Se guarda en tu usuario actual (HKCU Run) sin permisos de administrador." />
-                    </StackPanel>
-
-                    <Rectangle Height="2" Fill="{DynamicResource ThemeElevated}" />
-
-                    <StackPanel Spacing="4">
-                        <TextBlock Classes="step" Text="4 · Permisos del pulpo sobre el PC" />
-                        <CheckBox Name="DesktopCommandsCheck" Classes="pixelCheck"
-                                  Content="Comandos del asistente (web, apps, ventanas, portapapeles, musica)" />
-                        <CheckBox Name="FileCloudCommandsCheck" Classes="pixelCheck"
-                                  Content="Gestion de archivos, notas y subida a nube (pide confirmacion)" />
-                        <CheckBox Name="CliCommandsCheck" Classes="pixelCheck"
-                                  Content="Comandos avanzados de terminal CLI (siempre pide confirmacion)" />
-                    </StackPanel>
-                </StackPanel>
+                </ScrollViewer>
 
             </Panel>
         </DockPanel>

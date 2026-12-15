@@ -275,18 +275,21 @@ public partial class MusicBubbleWindow : Window
     private void Reposition()
     {
         var bounds = _engine.CurrentBounds;
+        var scale = Math.Max(0.5, RenderScaling);
+        var physicalW = Width * scale;
+        var physicalH = Height * scale;
         var anchorX = _engine.Body.X;
-        var anchorY = bounds.GroundY - _settings.MusicBubble.AnchorHeightAboveGround;
+        var anchorY = bounds.GroundY - _settings.MusicBubble.AnchorHeightAboveGround * scale;
 
-        var x = anchorX - Width / 2.0;
-        var maxX = bounds.Right - Width;
+        var x = anchorX - physicalW / 2.0;
+        var maxX = bounds.Right - physicalW;
         if (maxX >= bounds.Left)
         {
             x = Math.Clamp(x, bounds.Left, maxX);
         }
 
-        _canvas.TailOffsetX = anchorX - (x + Width / 2.0);
-        Position = new PixelPoint((int)x, (int)(anchorY - Height));
+        _canvas.TailOffsetX = (anchorX - (x + physicalW / 2.0)) / scale;
+        Position = new PixelPoint((int)Math.Round(x), (int)Math.Round(anchorY - physicalH));
     }
 
     private static double Smoothstep(double t) => t * t * (3 - 2 * t);
